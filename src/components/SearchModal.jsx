@@ -1,53 +1,51 @@
-import { useEffect, useRef, useState } from 'react';
-import { useStore } from '../store.jsx';
-import { asset } from '../data/products.js';
-import Backdrop from './Backdrop.jsx';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, X } from 'lucide-react';
+import { assetUrl } from '../data/seedCatalog.js';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useStore } from '../context/StoreContext.jsx';
+import { useLang } from '../i18n/index.jsx';
 
 export default function SearchModal() {
-  const { t, lang, products, productTitle, formatPrice, searchOpen, setSearchOpen, openConfig } = useStore();
-  const [query, setQuery] = useState('');
-  const inputRef = useRef(null);
+  const { searchOpen, setSearchOpen, products } = useStore();
+  const { formatPrice } = useCurrency();
+  const { t, pick } = useLang();
+  const [q, setQ] = useState('');
 
-  useEffect(() => {
-    if (searchOpen) setTimeout(() => inputRef.current?.focus(), 100);
-    else setQuery('');
-  }, [searchOpen]);
+  const hits = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const list = query
+      ? products.filter((p) =>
+          `${p.name_ru} ${p.name_uz} ${p.name_en} ${p.col_name} ${p.specs} ${(p.stones || []).join(' ')}`.toLowerCase().includes(query)
+        )
+      : products.slice(0, 8);
+    return list.slice(0, 12);
+  }, [products, q]);
 
-  const q = query.toLowerCase();
-  const matches = products.filter((p) =>
-    p.nameRu.toLowerCase().includes(q) ||
-    p.nameEn.toLowerCase().includes(q) ||
-    p.collection.toLowerCase().includes(q) ||
-    p.specs.toLowerCase().includes(q)
-  );
+  if (!searchOpen) return null;
 
   return (
-    <Backdrop open={searchOpen} onClose={() => setSearchOpen(false)} maxWidth={620}>
-      <h3 style={{ fontFamily: 'var(--serif)', fontSize: 28, marginBottom: 14 }}>{t.search_title}</h3>
-      <input
-        ref={inputRef}
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t.search_ph}
-        style={{ width: '100%', padding: '14px 16px', border: '1px solid #d5d0c8', borderRadius: 6, fontSize: 14, marginBottom: 18 }}
-      />
-      <div style={{ display: 'grid', gap: 12 }}>
-        {matches.map((p) => (
-          <div
-            key={p.id}
-            onClick={() => { setSearchOpen(false); openConfig(p.id); }}
-            style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 10, border: '1px solid #eee', borderRadius: 8, cursor: 'pointer' }}
-          >
-            <img src={asset(p.image)} alt="" style={{ width: 52, height: 52, objectFit: 'contain' }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontFamily: 'var(--serif)', fontSize: 18 }}>{productTitle(p)}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{p.collection} • {p.specs}</div>
-            </div>
-            <div style={{ fontWeight: 600, fontSize: 13 }}>{formatPrice(p.priceUsd)}</div>
-          </div>
-        ))}
+    <div className="modal-backdrop" onClick={() => setSearchOpen(false)}>
+      <div className="modal-card wide-modal" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="modal-close" onClick={() => setSearchOpen(false)}><X size={18} /></button>
+        <h3 className="modal-title">{t.search_ph}</h3>
+        <div className="search-input-line">
+          <Search size={17} />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search_ph} />
+        </div>
+        <div className="search-results-list">
+          {hits.map((p) => (
+            <Link key={p.id} to={`/product/${p.slug}`} className="search-hit" onClick={() => setSearchOpen(false)}>
+              <img src={assetUrl(p.image_url)} alt={pick(p, 'name')} />
+              <div className="sh-copy">
+                <strong>{pick(p, 'name')}</strong>
+                <span>{p.col_name} • {p.specs}</span>
+              </div>
+              <div className="sh-price">{formatPrice(p.price_usd)}</div>
+            </Link>
+          ))}
+        </div>
       </div>
-    </Backdrop>
+    </div>
   );
 }

@@ -1,50 +1,65 @@
-import { useStore } from '../store.jsx';
+import { Link } from 'react-router-dom';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useStore } from '../context/StoreContext.jsx';
+import { useLang } from '../i18n/index.jsx';
 
 export default function Footer() {
-  const { t, setTreesOpen } = useStore();
-  const onSubscribe = (e) => {
-    e.preventDefault();
-    window.alert(t.f_welcome);
-    e.target.reset();
-  };
+  const { t } = useLang();
+  const { rates, setRatesModalOpen } = useCurrency();
+  const { setConciergeOpen } = useStore();
 
   return (
     <footer className="footer">
-      <div className="footer-grid">
+      <div className="container footer-grid">
         <div>
-          <div className="brand-logo" style={{ marginBottom: 16 }}>MEDLAY</div>
-          <p style={{ fontSize: 13, lineHeight: 1.7, maxWidth: 300, color: 'rgba(255,255,255,0.68)' }}>
-            Lab-Grown Diamond High Jewelry.<br />Dubai Design District • Tashkent Concierge
+          <Link to="/" className="brand-wordmark sm">
+            <svg viewBox="0 0 24 24" className="brand-gem" aria-hidden="true">
+              <polygon points="12,2 21,9 12,22 3,9" strokeWidth="1.35" />
+              <line x1="3" y1="9" x2="21" y2="9" strokeWidth="1.15" />
+            </svg>
+            <span>MEDLAY</span>
+          </Link>
+          <p className="footer-copy">
+            Haute Joaillerie &amp; Lab-Grown Diamonds. Tashkent • Dubai Design District.
           </p>
+          <button type="button" className="footer-rate-btn" onClick={() => setRatesModalOpen(true)}>
+            USD {Math.round(rates.usd_uzs).toLocaleString('ru-RU')} UZS • Au 750 ${Number(rates.au_750_usd).toFixed(1)}/g
+          </button>
         </div>
+
         <div>
-          <h4>{t.f_coll}</h4>
-          <a href="#tier-befree">Be Free</a>
-          <a href="#tier-betrue">Be True</a>
-          <a href="#tier-kohana">Kohana</a>
-          <a href="#tier-justbee">Just Bee</a>
+          <h4>Collections</h4>
+          <Link to="/collections/botanical">Botanical</Link>
+          <Link to="/collections/mafia-noir">Mafia Noir</Link>
+          <Link to="/collections/royal-baroque">Royal Baroque</Link>
+          <Link to="/collections/midnight-glacier">Midnight Glacier</Link>
+          <Link to="/collections/tropical">Tropical</Link>
         </div>
+
         <div>
-          <h4>{t.f_care}</h4>
-          <a href="#bestsellers">Global Free Delivery</a>
-          <a href="#mission">Zero Duty Guarantee</a>
-          <a href="#" onClick={(e) => { e.preventDefault(); setTreesOpen(true); }}>GPS Tree Registry</a>
-          <a href="mailto:concierge@medlay.com">concierge@medlay.com</a>
+          <h4>Client Care</h4>
+          <Link to="/catalog">{t.nav_catalog}</Link>
+          <Link to="/favorites">{t.nav_favorites}</Link>
+          <Link to="/cart">{t.nav_cart}</Link>
+          <Link to="/profile">{t.nav_profile}</Link>
+          <Link to="/trees">{t.nav_trees}</Link>
+          <Link to="/admin">{t.nav_admin}</Link>
         </div>
+
         <div>
-          <h4>{t.f_news}</h4>
-          <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.68)' }}>
-            {t.f_news_d} <strong>MEDLAY10</strong>.
+          <h4>Concierge</h4>
+          <p className="footer-copy">
+            MEDLAY10 (−10%) • NOIR15 (−15%). Set privilege −5% on 2+ items from one collection.
           </p>
-          <form className="newsletter-form" onSubmit={onSubscribe}>
-            <input type="email" placeholder={t.f_email} required />
-            <button type="submit" className="btn-cream" style={{ padding: '12px 18px' }}>OK</button>
-          </form>
+          <button type="button" className="btn-gold sm" onClick={() => setConciergeOpen(true)}>
+            {t.concierge_btn}
+          </button>
         </div>
       </div>
-      <div className="footer-bottom">
-        <span>© 2026 Medlay High Jewelry. All rights reserved.</span>
-        <span>18K Recycled Gold • IGI Certified Lab-Grown Diamonds</span>
+
+      <div className="container footer-bottom">
+        <span>© 2026 MEDLAY Haute Joaillerie. All rights reserved.</span>
+        <span>18K Recycled Gold • Platinum 950 • IGI/GIA Certified</span>
       </div>
     </footer>
   );

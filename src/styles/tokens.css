@@ -1,0 +1,89 @@
+/* ============================================================================
+   MEDLAY Design Tokens — ZERO Swamp Green
+   Light: Porcelain Gallery & Champagne Gold
+   Dark:  Velvet Obsidian & Liquid Gold
+   Adaptive Collection Accents: Botanical, Mafia Noir, Royal Baroque, Glacier, Tropical
+   ============================================================================ */
+
+:root,
+[data-theme='light'] {
+  --bg: #faf8f4;
+  --bg-soft: #f3eee6;
+  --surface: #ffffff;
+  --surface-elevated: #f3eee6;
+  --surface-glass: rgba(255, 255, 255, 0.84);
+  --nav-bg: rgba(250, 248, 244, 0.92);
+  --text: #141418;
+  --text-muted: #69645e;
+  --text-subtle: #8f8981;
+  --accent: #b9914c;
+  --accent-strong: #8c6828;
+  --accent-ink: #ffffff;
+  --border: #e6dfd3;
+  --border-strong: rgba(185, 145, 76, 0.44);
+  --chrome-dark: #121216;
+  --chrome-dark-text: #f5f0e7;
+  --stage-bg: radial-gradient(circle at 50% 42%, rgba(185, 145, 76, 0.14), #f4efe6 74%);
+  --shadow-sm: 0 8px 24px rgba(18, 18, 22, 0.06);
+  --shadow-lg: 0 24px 64px rgba(18, 18, 22, 0.12);
+  --danger: #9e1b32;
+  --success: #1a7a5c;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-theme='dark'] {
+  --bg: #08080c;
+  --bg-soft: #0e0e14;
+  --surface: #111118;
+  --surface-elevated: #171722;
+  --surface-glass: rgba(18, 18, 26, 0.78);
+  --nav-bg: rgba(8, 8, 12, 0.88);
+  --text: #f5f0e7;
+  --text-muted: #a39d95;
+  --text-subtle: #78726a;
+  --accent: #d8b467;
+  --accent-strong: #e9cf94;
+  --accent-ink: #100e14;
+  --border: rgba(216, 180, 103, 0.18);
+  --border-strong: rgba(216, 180, 103, 0.42);
+  --chrome-dark: #060609;
+  --chrome-dark-text: #f5f0e7;
+  --stage-bg: radial-gradient(circle at 50% 42%, rgba(216, 180, 103, 0.13), #14141e 74%);
+  --shadow-sm: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.65);
+  --danger: #d94a63;
+  --success: #38b58a;
+}
+
+/* Adaptive collection accent scopes */
+[data-collection='botanical'] {
+  --col-accent: #4f74a8;
+  --col-secondary: #d49844;
+  --col-glow: rgba(79, 116, 168, 0.24);
+  --col-tint: rgba(212, 152, 68, 0.16);
+}
+[data-collection='mafia-noir'] {
+  --col-accent: #9e1b32;
+  --col-secondary: #d9b25f;
+  --col-glow: rgba(158, 27, 50, 0.34);
+  --col-tint: rgba(158, 27, 50, 0.18);
+}
+[data-collection='royal-baroque'] {
+  --col-accent: #641527;
+  --col-secondary: #c8a04a;
+  --col-glow: rgba(200, 160, 74, 0.28);
+  --col-tint: rgba(100, 21, 39, 0.2);
+}
+[data-collection='midnight-glacier'] {
+  --col-accent: #2f6ac2;
+  --col-secondary: #c9def2;
+  --col-glow: rgba(47, 106, 194, 0.3);
+  --col-tint: rgba(47, 106, 194, 0.16);
+}
+[data-collection='tropical'] {
+  --col-accent: #0f4c5c;
+  --col-secondary: #cf6384;
+  --col-glow: rgba(27, 153, 114, 0.28);
+  --col-tint: rgba(207, 99, 132, 0.16);
+}
