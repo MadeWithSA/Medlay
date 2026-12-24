@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Eye, EyeOff, LayoutDashboard, Gem, Film, Map, TrendingUp,
-  ShoppingBag, Tag, LogOut, ShieldCheck, Lock, ExternalLink,
+  ShoppingBag, Tag, LogOut, ShieldCheck, Lock, ExternalLink, Database,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { isDemo } from '../lib/supabase.js';
+import { isDemo, supabase } from '../lib/supabase.js';
 import { useStore } from '../context/StoreContext.jsx';
 import Dashboard from '../components/admin/Dashboard.jsx';
 import ProductsAdmin from '../components/admin/ProductsAdmin.jsx';
@@ -40,34 +40,12 @@ function writeSession(on) {
 }
 
 function Gate({ children }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [ok, setOk] = useState(readSession);
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
-
-  if (!isDemo) {
-    if (user && loading) return <section className="section center">…</section>;
-    if (!user) {
-      return (
-        <section className="section center narrow">
-          <h1>Вход для администратора</h1>
-          <p className="muted">Войдите в аккаунт в разделе «Профиль».</p>
-          <Link className="btn btn-gold" to="/profile">Профиль</Link>
-        </section>
-      );
-    }
-    if (!isAdmin) {
-      return (
-        <section className="section center narrow">
-          <h1>Нет доступа</h1>
-          <p className="muted">У этого аккаунта нет роли admin.</p>
-          <Link className="btn btn-gold" to="/profile">Профиль</Link>
-        </section>
-      );
-    }
-  }
 
   if (!ok) {
     const submit = (e) => {
@@ -131,11 +109,15 @@ function Gate({ children }) {
     );
   }
 
-  return children(() => {
-    writeSession(false);
-    setOk(false);
-    setLogin('');
-    setPassword('');
+  return children({
+    user,
+    isAdmin,
+    logout: () => {
+      writeSession(false);
+      setOk(false);
+      setLogin('');
+      setPassword('');
+    },
   });
 }
 
@@ -146,7 +128,7 @@ export default function AdminPage() {
 
   return (
     <Gate>
-      {(logout) => (
+      {({ user, isAdmin, logout }) => (
         <section className="section admin-shell">
           <aside className="admin-sidebar glass" aria-label="Навигация админ-панели">
             <div className="admin-side-head">
@@ -194,14 +176,22 @@ export default function AdminPage() {
                 <ActiveIcon size={22} className="admin-main-ico" />
                 <h1 className="admin-title">{activeTitle}</h1>
               </div>
-              {isDemo && (
-                <span className="muted-badge">Демо-режим (браузер)</span>
-              )}
+              <span className="muted-badge">
+                <Database size={12} /> {supabase ? 'Supabase подключён' : 'Демо-режим (браузер)'}
+              </span>
             </header>
 
             {isDemo && (
               <p className="note" style={{ marginBottom: 18 }}>
                 Демо-режим: изменения видны в этом браузере. Для синхронизации между всеми посетителями подключите Supabase.
+              </p>
+            )}
+            {supabase && !isAdmin && (
+              <p className="note" style={{ marginBottom: 18 }}>
+                Supabase подключён, но сохранение изменений и просмотр заказов защищены RLS.{' '}
+                {user
+                  ? 'У текущего аккаунта нет роли admin (выдайте role = \'admin\' в Supabase).'
+                  : <>Войдите в свой admin-аккаунт в разделе <Link to="/profile" className="link">«Профиль»</Link>.</>}
               </p>
             )}
 

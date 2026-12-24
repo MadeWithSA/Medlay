@@ -120,6 +120,8 @@ begin
 end $$;
 drop trigger if exists protect_role on public.profiles;
 create trigger protect_role before update on public.profiles for each row execute function public.protect_role();
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.protect_role() from public, anon, authenticated;
 
 -- ───── RLS ─────
 do $$
@@ -147,6 +149,15 @@ create policy own_read on public.tree_certificates for select using (user_id = a
 create policy own_all on public.favorites for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy anyone_insert on public.concierge_inquiries for insert with check (status = 'new' and (user_id is null or user_id = auth.uid()));
 create policy own_read on public.concierge_inquiries for select using (user_id = auth.uid());
+
+-- Explicit Data API grants (RLS still enforces row-level access)
+grant usage on schema public to anon, authenticated;
+grant select on public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates to anon, authenticated;
+grant insert on public.concierge_inquiries to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.favorites to authenticated;
+grant select, insert, update, delete on public.orders, public.order_items, public.tree_certificates, public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates, public.promo_codes to authenticated;
+grant select, update, delete on public.concierge_inquiries to authenticated;
 
 -- ───── Функции ─────
 create or replace function public.check_promo(p_code text) returns int
@@ -254,10 +265,10 @@ end $$;
 
 -- ───── SEED (генерируется: node scripts/gen-sql-seed.mjs) ─────
 insert into public.collections (slug, name, sort, bg, tagline_ru, tagline_uz, tagline_en, id, panorama) values
-  ('botanical', 'Botanical', 1, '/assets/backgrounds/scenes/scene-kohana.jpg', 'Сады, птицы и медовые соты', 'Bog‘lar, qushlar va asal mumi', 'Gardens, birds and honeycomb', 'botanical', null),
-  ('mafia-noir', 'Mafia Noir', 2, '/assets/backgrounds/panoramas/mafia-noir-panorama.jpg', 'Рубин, оникс и тяжёлое золото', 'Yoqut, oniks va og‘ir oltin', 'Ruby, onyx and heavy gold', 'mafia-noir', '/assets/backgrounds/panoramas/mafia-noir-panorama-hd.jpg'),
-  ('royal-baroque', 'Royal Baroque', 3, '/assets/backgrounds/panoramas/royal-baroque-panorama.jpg', 'Короны, филигрань, изумруды', 'Tojlar, filigran, zumradlar', 'Crowns, filigree, emeralds', 'royal-baroque', '/assets/backgrounds/panoramas/royal-baroque-panorama-hd.jpg'),
-  ('midnight-glacier', 'Midnight Glacier', 4, '/assets/backgrounds/panoramas/midnight-glacier-panorama.jpg', 'Платина и холодный свет', 'Platina va sovuq nur', 'Platinum and cold light', 'midnight-glacier', '/assets/backgrounds/panoramas/midnight-glacier-panorama-hd.jpg'),
+  ('botanical', 'Botanical', 1, '/assets/backgrounds/panoramas/botanical-world.jpg', 'Сады, птицы и медовые соты', 'Bog‘lar, qushlar va asal mumi', 'Gardens, birds and honeycomb', 'botanical', null),
+  ('mafia-noir', 'Mafia Noir', 2, '/assets/backgrounds/panoramas/mafia-noir-world.jpg', 'Рубин, оникс и тяжёлое золото', 'Yoqut, oniks va og‘ir oltin', 'Ruby, onyx and heavy gold', 'mafia-noir', '/assets/backgrounds/panoramas/mafia-noir-panorama-hd.jpg'),
+  ('royal-baroque', 'Royal Baroque', 3, '/assets/backgrounds/panoramas/royal-baroque-world.jpg', 'Короны, филигрань, изумруды', 'Tojlar, filigran, zumradlar', 'Crowns, filigree, emeralds', 'royal-baroque', '/assets/backgrounds/panoramas/royal-baroque-panorama-hd.jpg'),
+  ('midnight-glacier', 'Midnight Glacier', 4, '/assets/backgrounds/panoramas/midnight-glacier-world.jpg', 'Платина и холодный свет', 'Platina va sovuq nur', 'Platinum and cold light', 'midnight-glacier', '/assets/backgrounds/panoramas/midnight-glacier-panorama-hd.jpg'),
   ('tropical', 'Tropical', 5, '/assets/backgrounds/scenes/scene-be-free.jpg', 'Изумрудная листва и розовые сапфиры', 'Zumrad barglar va pushti sapfirlar', 'Emerald leaves and pink sapphires', 'tropical', null)
 on conflict do nothing;
 
@@ -355,9 +366,9 @@ insert into public.panorama_hotspots (id, panorama, product_id, x, y, size) valu
 on conflict do nothing;
 
 insert into public.hero_videos (id, sort, active, src, poster, world, link, title_ru, title_uz, title_en, subtitle_ru, subtitle_uz, subtitle_en) values
-  ('v1', 1, true, '/assets/videos/hero-01-hydrangea.mp4', '/assets/backgrounds/hero/hero-hydrangea.jpg', 'botanical', '/catalog/botanical', 'Рождены землёй, усовершенствованы искусством', 'Zamindan tug‘ilgan, san’at bilan sayqallangan', 'Born of earth, perfected by art', 'Сад гортензий и изумрудная колибри', 'Gortenziya bog‘i va zumrad kolibri', 'A hydrangea garden and an emerald hummingbird'),
-  ('v2', 2, true, '/assets/videos/hero-02-mafia-noir.mp4', '/assets/backgrounds/panoramas/mafia-noir-panorama.jpg', 'mafia-noir', '/catalog/mafia-noir', 'Ночь принадлежит смелым', 'Tun jasurlarniki', 'The night belongs to the bold', 'Красное платье, чёрные бриллианты и рубины', 'Qizil libos, qora olmos va yoqut', 'A red dress, black diamonds and rubies'),
-  ('v3', 3, true, '/assets/videos/hero-03-royal-baroque.mp4', '/assets/backgrounds/panoramas/royal-baroque-panorama.jpg', 'royal-baroque', '/catalog/royal-baroque', 'Наследие императриц', 'Malikalar merosi', 'The heritage of empresses', 'Корона, изумрудное колье и рубиновые серьги', 'Toj, zumrad marjon va yoqut sirg‘a', 'A crown, an emerald necklace and ruby earrings')
+  ('v1', 1, true, '/assets/videos/hero-01-mafia-noir.mp4', '/assets/backgrounds/panoramas/mafia-noir-world.jpg', 'mafia-noir', '/catalog/mafia-noir', 'Ночь принадлежит смелым', 'Tun jasurlarniki', 'The night belongs to the bold', 'Красное платье, чёрные бриллианты и рубины', 'Qizil libos, qora olmos va yoqut', 'A red dress, black diamonds and rubies'),
+  ('v2', 2, true, '/assets/videos/hero-02-royal-baroque.mp4', '/assets/backgrounds/panoramas/royal-baroque-world.jpg', 'royal-baroque', '/catalog/royal-baroque', 'Наследие императриц', 'Malikalar merosi', 'The heritage of empresses', 'Корона, изумрудное колье и золотой свет', 'Toj, zumrad marjon va oltin nur', 'A crown, an emerald necklace and golden light'),
+  ('v3', 3, true, '/assets/videos/hero-03-midnight-glacier.mp4', '/assets/backgrounds/panoramas/midnight-glacier-world.jpg', 'midnight-glacier', '/catalog/midnight-glacier', 'Платина и холодный свет', 'Platina va sovuq nur', 'Platinum and cold light', 'Ледяной дворец, сапфиры и чистейшие бриллианты', 'Muz saroyi, sapfir va sof olmoslar', 'An ice palace, sapphires and pure diamonds')
 on conflict do nothing;
 
 insert into public.metal_rates (code, value) values
