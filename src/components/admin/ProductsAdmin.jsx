@@ -49,12 +49,12 @@ function Form({ initial, onDone }) {
         {['ru', 'uz', 'en'].map((l) => (
           <div key={l}>
             {field(`name_${l}`, `Название ${l.toUpperCase()}`, { required: true })}
-            <label>Описание {l.toUpperCase()}<textarea rows={3} value={row[`desc_${l}`]} onChange={(e) => set(`desc_${l}`, e.target.value)} /></label>
+            <label>Описание {l.toUpperCase()}<textarea rows={3} value={row[`desc_${l}`] || ''} onChange={(e) => set(`desc_${l}`, e.target.value)} /></label>
           </div>
         ))}
       </div>
       <div className="grid-3">
-        {field('slug', 'Slug (адрес страницы)', { pattern: '[a-z0-9\\-]*' })}
+        {field('slug', 'Slug (адрес страницы)', { pattern: '[a-z0-9-]*' })}
         {choice('collection', 'Коллекция', collections.map((c) => [c.slug, c.name]))}
         {field('line', 'Линия')}
         {choice('type', 'Тип', TYPES.map((v) => [v, v]))}
@@ -112,7 +112,11 @@ export default function ProductsAdmin() {
       <div className="table-scroll">
         <table className="table">
           <tbody>
-            {products.filter((p) => p.name_ru.toLowerCase().includes(q.toLowerCase())).map((p) => (
+            {products.filter((p) => {
+              const needle = q.trim().toLowerCase();
+              if (!needle) return true;
+              return [p.name_ru, p.name_uz, p.name_en, p.collection, p.line].some((s) => (s || '').toLowerCase().includes(needle));
+            }).map((p) => (
               <tr key={p.id}>
                 <td><Img src={p.image} alt="" className="thumb" /></td>
                 <td>{p.name_ru}<div className="muted small">{p.collection} · {ALLOYS[p.alloy]?.ru}</div></td>

@@ -28,8 +28,8 @@ export default function AllJewelryPage() {
   const col = collections.find((c) => c.slug === get('collection'));
   useWorld(col?.slug);
   const tab = get('tab') || 'products';
-  const max = Math.ceil(Math.max(...products.map((p) => fromPrice(p, rates))) / 500) * 500;
-  const limit = Number(get('price')) || max;
+  const max = Math.ceil(Math.max(1000, ...products.map((p) => fromPrice(p, rates))) / 500) * 500;
+  const limit = Math.min(max, Number(get('price')) || max);
 
   const list = products.filter((p) =>
     (!col || p.collection === col.slug) &&
@@ -81,7 +81,7 @@ export default function AllJewelryPage() {
               {select('purity', t('alloy'), ['585', '750', 'pt950'].map((v) => [v, purityLabel(v)]))}
               {select('stone', t('stones'), STONES.map((v) => [v, t(v)]))}
               <label>{t('price_to')}: <b className="num">{money(limit)}</b>
-                <input type="range" min="1000" max={max} step="100" value={limit} onChange={(e) => set('price', e.target.value)} />
+                <input type="range" min="100" max={max} step="100" value={limit} onChange={(e) => set('price', e.target.value)} />
               </label>
               <label>{t('sort')}
                 <select value={sort} onChange={(e) => set('sort', e.target.value)}>

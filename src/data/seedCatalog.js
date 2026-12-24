@@ -1,13 +1,13 @@
 // Стартовые данные. Цены, веса и характеристики камней демонстрационные: замените на реальные в /admin.
 
 export const COLLECTIONS = [
-  { slug: 'botanical', name: 'Botanical', sort: 1, bg: '/assets/backgrounds/scenes/scene-kohana.jpg',
+  { slug: 'botanical', name: 'Botanical', sort: 1, bg: '/assets/backgrounds/panoramas/botanical-world.jpg',
     tagline_ru: 'Сады, птицы и медовые соты', tagline_uz: 'Bog‘lar, qushlar va asal mumi', tagline_en: 'Gardens, birds and honeycomb' },
-  { slug: 'mafia-noir', name: 'Mafia Noir', sort: 2, bg: '/assets/backgrounds/panoramas/mafia-noir-panorama.jpg',
+  { slug: 'mafia-noir', name: 'Mafia Noir', sort: 2, bg: '/assets/backgrounds/panoramas/mafia-noir-world.jpg',
     tagline_ru: 'Рубин, оникс и тяжёлое золото', tagline_uz: 'Yoqut, oniks va og‘ir oltin', tagline_en: 'Ruby, onyx and heavy gold' },
-  { slug: 'royal-baroque', name: 'Royal Baroque', sort: 3, bg: '/assets/backgrounds/panoramas/royal-baroque-panorama.jpg',
+  { slug: 'royal-baroque', name: 'Royal Baroque', sort: 3, bg: '/assets/backgrounds/panoramas/royal-baroque-world.jpg',
     tagline_ru: 'Короны, филигрань, изумруды', tagline_uz: 'Tojlar, filigran, zumradlar', tagline_en: 'Crowns, filigree, emeralds' },
-  { slug: 'midnight-glacier', name: 'Midnight Glacier', sort: 4, bg: '/assets/backgrounds/panoramas/midnight-glacier-panorama.jpg',
+  { slug: 'midnight-glacier', name: 'Midnight Glacier', sort: 4, bg: '/assets/backgrounds/panoramas/midnight-glacier-world.jpg',
     tagline_ru: 'Платина и холодный свет', tagline_uz: 'Platina va sovuq nur', tagline_en: 'Platinum and cold light' },
   { slug: 'tropical', name: 'Tropical', sort: 5, bg: '/assets/backgrounds/scenes/scene-be-free.jpg',
     tagline_ru: 'Изумрудная листва и розовые сапфиры', tagline_uz: 'Zumrad barglar va pushti sapfirlar', tagline_en: 'Emerald leaves and pink sapphires' },
@@ -16,7 +16,7 @@ export const COLLECTIONS = [
 // id нужен для сохранения из админки, panorama: сменный фон интерактивной панорамы
 COLLECTIONS.forEach((c) => {
   c.id = c.slug;
-  c.panorama = c.slug === 'botanical' || c.slug === 'tropical' ? null : c.bg.replace('-panorama.jpg', '-panorama-hd.jpg');
+  c.panorama = c.slug === 'botanical' || c.slug === 'tropical' ? null : `/assets/backgrounds/panoramas/${c.slug}-panorama-hd.jpg`;
 });
 
 // [id, collection, line, file, type, ru, uz, en, alloy, weight_g, usd, old_usd, stones, carat, bestseller]
@@ -123,15 +123,15 @@ export const HOTSPOTS = Object.entries(SPOTS).flatMap(([panorama, list]) =>
 );
 
 export const HERO_VIDEOS = [
-  { id: 'v1', sort: 1, active: true, src: '/assets/videos/hero-01-hydrangea.mp4', poster: `${BG}/hero/hero-hydrangea.jpg`, world: 'botanical', link: '/catalog/botanical',
-    title_ru: 'Рождены землёй, усовершенствованы искусством', title_uz: 'Zamindan tug‘ilgan, san’at bilan sayqallangan', title_en: 'Born of earth, perfected by art',
-    subtitle_ru: 'Сад гортензий и изумрудная колибри', subtitle_uz: 'Gortenziya bog‘i va zumrad kolibri', subtitle_en: 'A hydrangea garden and an emerald hummingbird' },
-  { id: 'v2', sort: 2, active: true, src: '/assets/videos/hero-02-mafia-noir.mp4', poster: `${BG}/panoramas/mafia-noir-panorama.jpg`, world: 'mafia-noir', link: '/catalog/mafia-noir',
+  { id: 'v1', sort: 1, active: true, src: '/assets/videos/hero-01-mafia-noir.mp4', poster: `${BG}/panoramas/mafia-noir-world.jpg`, world: 'mafia-noir', link: '/catalog/mafia-noir',
     title_ru: 'Ночь принадлежит смелым', title_uz: 'Tun jasurlarniki', title_en: 'The night belongs to the bold',
     subtitle_ru: 'Красное платье, чёрные бриллианты и рубины', subtitle_uz: 'Qizil libos, qora olmos va yoqut', subtitle_en: 'A red dress, black diamonds and rubies' },
-  { id: 'v3', sort: 3, active: true, src: '/assets/videos/hero-03-royal-baroque.mp4', poster: `${BG}/panoramas/royal-baroque-panorama.jpg`, world: 'royal-baroque', link: '/catalog/royal-baroque',
+  { id: 'v2', sort: 2, active: true, src: '/assets/videos/hero-02-royal-baroque.mp4', poster: `${BG}/panoramas/royal-baroque-world.jpg`, world: 'royal-baroque', link: '/catalog/royal-baroque',
     title_ru: 'Наследие императриц', title_uz: 'Malikalar merosi', title_en: 'The heritage of empresses',
-    subtitle_ru: 'Корона, изумрудное колье и рубиновые серьги', subtitle_uz: 'Toj, zumrad marjon va yoqut sirg‘a', subtitle_en: 'A crown, an emerald necklace and ruby earrings' },
+    subtitle_ru: 'Корона, изумрудное колье и золотой свет', subtitle_uz: 'Toj, zumrad marjon va oltin nur', subtitle_en: 'A crown, an emerald necklace and golden light' },
+  { id: 'v3', sort: 3, active: true, src: '/assets/videos/hero-03-midnight-glacier.mp4', poster: `${BG}/panoramas/midnight-glacier-world.jpg`, world: 'midnight-glacier', link: '/catalog/midnight-glacier',
+    title_ru: 'Платина и холодный свет', title_uz: 'Platina va sovuq nur', title_en: 'Platinum and cold light',
+    subtitle_ru: 'Ледяной дворец, сапфиры и чистейшие бриллианты', subtitle_uz: 'Muz saroyi, sapfir va sof olmoslar', subtitle_en: 'An ice palace, sapphires and pure diamonds' },
 ];
 
 export const PROMOS = [{ id: 'MEDLAY10', code: 'MEDLAY10', percent: 10, active: true }];
@@ -149,8 +149,9 @@ export const SCENES = [
   { line: 'Just Bee', image: `${BG}/scenes/scene-just-bee.jpg`, collection: 'botanical' },
 ];
 
-// Все 15 фонов для галереи
+// Все фоны для галереи (новые HD-фоны сверху)
 export const GALLERY = [
+  ['panoramas/botanical-world.jpg', 'botanical'], ['panoramas/mafia-noir-world.jpg', 'mafia-noir'], ['panoramas/royal-baroque-world.jpg', 'royal-baroque'], ['panoramas/midnight-glacier-world.jpg', 'midnight-glacier'],
   ['hero/hero-hydrangea.jpg', 'botanical'], ['hero/hero-hummingbird.jpg', 'botanical'], ['hero/hero-canopy.jpg', 'botanical'], ['hero/forest-moss-finale.jpg', 'tropical'],
   ['panoramas/botanical-panorama-tall-v2.jpg', 'botanical'], ['panoramas/botanical-panorama-vertical.jpg', 'botanical'], ['panoramas/botanical-panorama-vertical-v1.jpg', 'botanical'],
   ['panoramas/botanical-panorama-horizontal.jpg', 'botanical'], ['panoramas/mafia-noir-panorama.jpg', 'mafia-noir'], ['panoramas/royal-baroque-panorama.jpg', 'royal-baroque'],

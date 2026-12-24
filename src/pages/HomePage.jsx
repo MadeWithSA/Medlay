@@ -31,6 +31,7 @@ function Counter({ to, suffix = '' }) {
       };
       raf = requestAnimationFrame(tick);
     });
+    if (!ref.current) return undefined;
     io.observe(ref.current);
     return () => { io.disconnect(); cancelAnimationFrame(raf); };
   }, [to]);

@@ -6,15 +6,16 @@ import { useTheme } from '../context/ThemeContext.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
 import { useUI } from '../context/ToastContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { LangCurrencySwitchers } from './NavSwitchers.jsx';
 
 export default function Navbar() {
   const [solid, setSolid] = useState(false);
   const { pathname } = useLocation();
   const { favorites, cartCount } = useStore();
   const { theme, toggle } = useTheme();
-  const { currency, setCurrency, rates } = useCurrency();
+  const { rates } = useCurrency();
   const { open } = useUI();
-  const { t, lang, setLang } = useLang();
+  const { t } = useLang();
 
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > 24);
@@ -26,19 +27,14 @@ export default function Navbar() {
   return (
     <header className={`nav ${solid || pathname !== '/' ? 'solid' : ''}`}>
       <Link to="/" className="logo">MEDLAY</Link>
-      <nav className="nav-links">
+      <nav className="nav-links" aria-label="Main navigation">
         <NavLink to="/" end>{t('home')}</NavLink>
         <NavLink to="/catalog">{t('catalog')}</NavLink>
         <NavLink to="/about">{t('about')}</NavLink>
       </nav>
       <div className="nav-tools">
         <button type="button" className="icon-btn" aria-label={t('search')} onClick={() => open('search')}><Search size={18} /></button>
-        <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
-          {['ru', 'uz', 'en'].map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-        </select>
-        <select value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label="Currency">
-          {['UZS', 'USD', 'AED'].map((c) => <option key={c}>{c}</option>)}
-        </select>
+        <LangCurrencySwitchers />
         <button type="button" className="rate-chip num hide-md" onClick={() => open('rates')}>$ {Math.round(rates.UZS)}</button>
         <button type="button" className="icon-btn" aria-label={t('theme')} onClick={toggle}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
         <Link to="/cart" className="icon-btn hide-sm" aria-label={t('cart')}><ShoppingBag size={18} />{cartCount > 0 && <b>{cartCount}</b>}</Link>

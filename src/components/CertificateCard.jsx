@@ -15,9 +15,15 @@ export default function CertificateCard({ cert }) {
   };
   const print = (e) => {
     const card = e.currentTarget.closest('.cert');
+    if (!card) return;
     card.classList.add('printing');
+    const done = () => {
+      card.classList.remove('printing');
+      window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
     window.print();
-    card.classList.remove('printing');
+    setTimeout(done, 500);
   };
   return (
     <article className="cert">

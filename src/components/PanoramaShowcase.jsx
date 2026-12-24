@@ -74,7 +74,8 @@ export default function PanoramaShowcase({ world }) {
       {frames.map((f, i) => {
         const spots = hotspots.filter((h) => h.panorama === f.id);
         const src = custom || f.image;
-        if (f.split) {
+        const canSplit = f.split && (!custom || custom === f.image);
+        if (canSplit) {
           return (
             <div key={f.id} className="pano-split">
               {[0, 1].map((half) => (

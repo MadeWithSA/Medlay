@@ -105,7 +105,7 @@ export default function CartPage() {
           <form className="form" onSubmit={submit} key={profile?.id || 'guest'}>
             <h3>{t('checkout')}</h3>
             <label>{t('name')}<input name="name" required maxLength={80} defaultValue={profile?.full_name || ''} /></label>
-            <label>{t('phone')}<input name="phone" type="tel" required pattern="[+\d\s\(\)\-]{7,20}" defaultValue={profile?.phone || ''} /></label>
+            <label>{t('phone')}<input name="phone" type="tel" required pattern="[+\d\s()-]{7,20}" defaultValue={profile?.phone || ''} /></label>
             <label>{t('city')}<input name="city" required maxLength={60} defaultValue={profile?.city || ''} /></label>
             <label>{t('address')}<input name="address" required maxLength={200} defaultValue={profile?.address || ''} /></label>
             <label>{t('delivery')}

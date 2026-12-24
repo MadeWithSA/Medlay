@@ -8,7 +8,7 @@ const assets = join(root, 'public', 'assets');
 const list = (dir) => (existsSync(join(assets, dir)) ? readdirSync(join(assets, dir)) : []);
 
 const videos = list('videos').filter((f) => /\.(mp4|webm)$/i.test(f)).sort();
-const expectedVideos = ['hero-01-hydrangea.mp4', 'hero-02-mafia-noir.mp4', 'hero-03-royal-baroque.mp4'];
+const expectedVideos = ['hero-01-mafia-noir.mp4', 'hero-02-royal-baroque.mp4', 'hero-03-midnight-glacier.mp4'];
 const expectedExtra = {
   'mafia-ruby-black-diamond-earrings.png': 'mafia-noir',
   'mafia-panther-brooch.png': 'mafia-noir',

@@ -1,4 +1,13 @@
 {
-  "videos": [],
-  "extra": {}
+  "videos": [
+    "/assets/videos/hero-01-mafia-noir.mp4",
+    "/assets/videos/hero-02-royal-baroque.mp4",
+    "/assets/videos/hero-03-midnight-glacier.mp4"
+  ],
+  "extra": {
+    "mafia-ruby-black-diamond-earrings.png": "/assets/collections/extra/mafia-ruby-black-diamond-earrings.png",
+    "mafia-panther-brooch.png": "/assets/collections/extra/mafia-panther-brooch.png",
+    "mafia-halo-solitaire-ring.png": "/assets/collections/extra/mafia-halo-solitaire-ring.png",
+    "botanical-floral-pendant-hd.png": "/assets/collections/extra/botanical-floral-pendant-hd.png"
+  }
 }

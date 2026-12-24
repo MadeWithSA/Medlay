@@ -41,7 +41,7 @@ export default function OrdersAdmin() {
             {list.map((o) => (
               <tr key={o.id}>
                 <td className="num">{o.number}<div className="muted small">{new Date(o.created_at).toLocaleString('ru-RU')}</div></td>
-                <td>{o.customer.name}<div className="small">{o.customer.phone}</div><div className="muted small">{o.customer.city}, {o.customer.address} · {o.customer.delivery}</div>{o.customer.comment && <div className="small">{o.customer.comment}</div>}</td>
+                <td>{o.customer?.name}<div className="small">{o.customer?.phone}</div><div className="muted small">{o.customer?.city}, {o.customer?.address} · {o.customer?.delivery}</div>{o.customer?.comment && <div className="small">{o.customer.comment}</div>}</td>
                 <td className="small">{(o.order_items || o.items || []).map((i, n) => <div key={i.id || n}>{i.name} × {i.qty} · {i.alloy} {i.size} {i.engraving && `«${i.engraving}»`}</div>)}{o.card && <div className="muted">Открытка: {o.card}</div>}</td>
                 <td className="num">${o.total_usd}</td>
                 <td><select value={o.status} onChange={(e) => orders.update(o.id, { status: e.target.value })}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
