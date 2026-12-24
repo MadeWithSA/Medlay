@@ -1,45 +1,30 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Heart, Info } from 'lucide-react';
 
-const ToastContext = createContext(null);
-export const useToast = () => useContext(ToastContext);
+const Ctx = createContext(null);
+export const useUI = () => useContext(Ctx);
 
+// Уведомления и общие модальные окна
 export function ToastProvider({ children }) {
-  const [toast, setToast] = useState(null);
-  const timerRef = useRef(null);
-
-  const showToast = useCallback((message, tone = 'gold') => {
-    const id = Date.now() + Math.random();
-    setToast({ id, message, tone });
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      setToast((curr) => (curr && curr.id === id ? null : curr));
-    }, 3000);
+  const [toasts, setToasts] = useState([]);
+  const [modal, setModal] = useState(null);
+  const toast = useCallback((text) => {
+    const id = Math.random();
+    setToasts((l) => [...l.slice(-2), { id, text }]);
+    setTimeout(() => setToasts((l) => l.filter((x) => x.id !== id)), 3200);
   }, []);
-
-  const value = useMemo(() => ({ showToast }), [showToast]);
-
-  const Icon = toast?.tone === 'ruby' ? Heart : toast?.tone === 'info' ? Info : Check;
-
+  const open = useCallback((name, props = {}) => setModal({ name, props }), []);
+  const close = useCallback(() => setModal(null), []);
   return (
-    <ToastContext.Provider value={value}>
+    <Ctx.Provider value={{ toast, modal, open, close }}>
       {children}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            className={`toast-banner ${toast.tone}`}
-            initial={{ opacity: 0, y: 18, x: '-50%' }}
-            animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 12, x: '-50%' }}
-            transition={{ duration: 0.22 }}
-          >
-            <Icon size={15} />
-            <span>{toast.message}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </ToastContext.Provider>
+      <div className="toasts" role="status">
+        <AnimatePresence>
+          {toasts.map((x) => (
+            <motion.div key={x.id} className="toast glass" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{x.text}</motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </Ctx.Provider>
   );
 }

@@ -1,31 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
-const ThemeContext = createContext(null);
-export const useTheme = () => useContext(ThemeContext);
+const Ctx = createContext(null);
+export const useTheme = () => useContext(Ctx);
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => {
-    try {
-      const saved = localStorage.getItem('medlay_theme');
-      return saved === 'light' || saved === 'dark' ? saved : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
-
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem('medlay_theme', theme);
-    } catch {
-      // ignore
-    }
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('medlay.theme', theme); } catch { /* приватный режим */ }
   }, [theme]);
+  return <Ctx.Provider value={{ theme, toggle: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) }}>{children}</Ctx.Provider>;
+}
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
-
-  const value = useMemo(() => ({ theme, setTheme, toggleTheme }), [theme, toggleTheme]);
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+// Акценты текущего «мира» коллекции
+export function useWorld(slug) {
+  useEffect(() => {
+    if (!slug) return undefined;
+    document.documentElement.dataset.world = slug;
+    return () => { delete document.documentElement.dataset.world; };
+  }, [slug]);
 }

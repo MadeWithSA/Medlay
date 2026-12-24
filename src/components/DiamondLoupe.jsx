@@ -1,50 +1,31 @@
 import { useState } from 'react';
-import { Search } from 'lucide-react';
 import { useLang } from '../i18n/index.jsx';
 
-export default function DiamondLoupe({ src, alt, fallbackSrc }) {
+const ZOOM = 2.8;
+const SIZE = 170;
+
+export default function DiamondLoupe({ src, alt }) {
+  const [pos, setPos] = useState(null);
   const { t } = useLang();
-  const [pos, setPos] = useState({ x: 50, y: 50, active: false });
-  const [imgSrc, setImgSrc] = useState(src);
-
-  const onMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-    setPos({ x, y, active: true });
+  const move = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    setPos(x < 0 || y < 0 || x > r.width || y > r.height ? null : { x, y, w: r.width, h: r.height });
   };
-
   return (
-    <div
-      className="loupe-stage"
-      onMouseMove={onMove}
-      onMouseEnter={() => setPos((p) => ({ ...p, active: true }))}
-      onMouseLeave={() => setPos((p) => ({ ...p, active: false }))}
-    >
-      <img
-        src={imgSrc}
-        alt={alt}
-        className="loupe-main-img"
-        onError={() => {
-          if (fallbackSrc && imgSrc !== fallbackSrc) setImgSrc(fallbackSrc);
-        }}
-      />
-      {pos.active && (
-        <div
-          className="loupe-lens"
-          style={{
-            left: `${pos.x}%`,
-            top: `${pos.y}%`,
-            backgroundImage: `url(${imgSrc})`,
-            backgroundPosition: `${pos.x}% ${pos.y}%`,
-            backgroundSize: '230%',
-          }}
-        />
-      )}
-      <div className="loupe-hint">
-        <Search size={12} />
-        <span>{t.loupe_hint}</span>
+    <figure className="loupe-wrap">
+      <div className="loupe-stage" onPointerMove={move} onPointerDown={move} onPointerLeave={() => setPos(null)}>
+        <img src={src} alt={alt} draggable="false" />
+        {pos && (
+          <div className="loupe" style={{
+            left: pos.x - SIZE / 2, top: pos.y - SIZE / 2, width: SIZE, height: SIZE,
+            backgroundImage: `url("${src}")`, backgroundSize: `${pos.w * ZOOM}px ${pos.h * ZOOM}px`,
+            backgroundPosition: `${SIZE / 2 - pos.x * ZOOM}px ${SIZE / 2 - pos.y * ZOOM}px`,
+          }} />
+        )}
       </div>
-    </div>
+      <figcaption className="muted small center">{t('loupe')}</figcaption>
+    </figure>
   );
 }

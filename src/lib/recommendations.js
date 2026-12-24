@@ -1,74 +1,31 @@
-/**
- * Smart styling recommendation engine:
- * 1) Explicit `related_ids` (configured in seed or Supabase Admin) come FIRST
- *    — e.g., Mafia Noir red ruby earrings explicitly recommend Diamond Brass Knuckles!
- * 2) Same-collection complementary types (so opening earrings suggests knuckles/chain/ring/brooch)
- * 3) Shared stone/style tags
- */
-export function getStylePairRecommendations(product, allProducts, limit = 4) {
-  if (!product || !Array.isArray(allProducts)) return [];
-  const byId = new Map(allProducts.map((p) => [p.id, p]));
-  const result = [];
-  const seen = new Set([product.id]);
+// Приоритет «якорных» изделий внутри каждого стиля
+const PRIORITY = {
+  'mafia-noir': ['maf-01', 'maf-08', 'maf-02', 'maf-05', 'maf-03', 'maf-04', 'maf-07', 'maf-09', 'maf-06'],
+  botanical: ['bot-06', 'bot-04', 'bot-03', 'bot-07', 'bot-10', 'bot-08', 'bot-05', 'bot-09', 'bot-01', 'bot-02', 'bot-11'],
+  'royal-baroque': ['bar-04', 'bar-05', 'bar-01', 'bar-06', 'bar-09', 'bar-02', 'bar-03', 'bar-08', 'bar-07', 'bar-10'],
+  'midnight-glacier': ['glac-03', 'glac-04', 'glac-05', 'glac-09', 'glac-06', 'glac-08', 'glac-10', 'glac-01', 'glac-07', 'glac-02'],
+  tropical: ['trop-01', 'trop-06', 'trop-02', 'trop-03', 'trop-05', 'trop-04'],
+};
 
-  // 1) Explicit curated IDs
-  for (const rid of product.related_ids || []) {
-    const match = byId.get(rid);
-    if (match && !seen.has(match.id)) {
-      result.push(match);
-      seen.add(match.id);
-    }
-    if (result.length >= limit) return result;
-  }
-
-  // 2) Same collection + complementary piece type
-  const candidates = allProducts
-    .filter((p) => !seen.has(p.id) && p.in_stock !== false)
-    .map((p) => {
-      let score = 0;
-      if (p.collection_slug === product.collection_slug) score += 10;
-      if (p.type !== product.type) score += 4;
-      const pTags = new Set(p.tags || []);
-      for (const t of product.tags || []) {
-        if (pTags.has(t)) score += 2.5;
-      }
-      if (p.bestseller) score += 1;
-      return { p, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
-  for (const c of candidates) {
-    result.push(c.p);
-    seen.add(c.p.id);
-    if (result.length >= limit) break;
-  }
-  return result;
+// Завершить образ: сначала ручные related_ids из админки, затем тот же стиль, дополняющие типы впереди
+export function completeTheLook(product, all, limit = 6) {
+  const manual = (product.related_ids || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
+  const order = PRIORITY[product.collection] || [];
+  const rank = (p) => {
+    const i = order.indexOf(p.id);
+    return (i < 0 ? 50 : i) + (p.type === product.type ? 100 : 0) - (p.line === product.line && product.collection === 'botanical' ? 20 : 0);
+  };
+  const auto = all
+    .filter((p) => p.collection === product.collection && p.id !== product.id && p.in_stock && !manual.includes(p))
+    .sort((a, b) => rank(a) - rank(b));
+  return [...manual, ...auto].slice(0, limit);
 }
 
-/**
- * Cross-collection similarity (by stone, shape/type, and tags)
- */
-export function getSimilarAcrossCollections(product, allProducts, excludeIds = [], limit = 4) {
-  if (!product || !Array.isArray(allProducts)) return [];
-  const skip = new Set([product.id, ...excludeIds]);
-  const pStones = new Set((product.stones || []).map((s) => s.toLowerCase()));
-  const pTags = new Set((product.tags || []).map((t) => t.toLowerCase()));
-
-  return allProducts
-    .filter((p) => !skip.has(p.id) && p.in_stock !== false)
-    .map((p) => {
-      let score = 0;
-      if (p.collection_slug !== product.collection_slug) score += 3;
-      if (p.type === product.type) score += 5;
-      for (const st of p.stones || []) {
-        if (pStones.has(st.toLowerCase())) score += 4;
-      }
-      for (const tg of p.tags || []) {
-        if (pTags.has(tg.toLowerCase())) score += 2;
-      }
-      return { p, score };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map((x) => x.p);
+// Похожие по форме и камням из других коллекций
+export function similarAcross(product, all, limit = 4) {
+  const score = (p) =>
+    (p.type === product.type ? 4 : 0) +
+    p.stones.filter((s) => product.stones.includes(s)).length * 2 -
+    Math.abs(p.base_price_usd - product.base_price_usd) / 5000;
+  return all.filter((p) => p.collection !== product.collection && p.in_stock).sort((a, b) => score(b) - score(a)).slice(0, limit);
 }

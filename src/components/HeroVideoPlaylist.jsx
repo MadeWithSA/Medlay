@@ -1,230 +1,150 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { assetUrl } from '../data/seedCatalog.js';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Play, Pause, Volume2, VolumeX, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
+import { useWorld } from '../context/ThemeContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { hasVideo } from '../lib/supabase.js';
 
-function DiamondSparkles({ color = '233, 207, 148' }) {
+const POSTER_SECONDS = 8; // длительность кадра, пока видео нет
+
+function Sparkles() {
   const ref = useRef(null);
-  const colorRef = useRef(color);
-  colorRef.current = color;
-
   useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const canvas = ref.current;
-    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     let raf;
-    const resize = () => {
-      canvas.width = canvas.offsetWidth || window.innerWidth;
-      canvas.height = canvas.offsetHeight || window.innerHeight;
-    };
+    const resize = () => { canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; };
     resize();
     window.addEventListener('resize', resize);
-
-    const pts = Array.from({ length: 42 }, () => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * canvas.height,
-      r: Math.random() * 1.9 + 0.4,
-      vx: (Math.random() - 0.5) * 0.25,
-      vy: -Math.random() * 0.28 - 0.06,
-      a: Math.random() * 0.55 + 0.12,
-    }));
-
-    const draw = () => {
+    const dots = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 2.4 + 0.8, s: Math.random() * 0.8 + 0.4, p: Math.random() * 6.28 }));
+    const draw = (time) => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      for (const p of pts) {
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.y < 0) p.y = canvas.height;
-        if (p.x < 0) p.x = canvas.width;
-        if (p.x > canvas.width) p.x = 0;
+      dots.forEach((d) => {
+        const a = Math.max(0, Math.sin((time / 1000) * d.s + d.p)) ** 6;
+        const x = d.x * canvas.width;
+        const y = ((d.y - time / 90000 * d.s) % 1 + 1) % 1 * canvas.height;
+        ctx.strokeStyle = `rgba(255,244,214,${a * 0.85})`;
+        ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${colorRef.current}, ${p.a})`;
-        ctx.fill();
-      }
+        ctx.moveTo(x - d.r * 4, y); ctx.lineTo(x + d.r * 4, y);
+        ctx.moveTo(x, y - d.r * 4); ctx.lineTo(x, y + d.r * 4);
+        ctx.stroke();
+      });
       raf = requestAnimationFrame(draw);
     };
-    draw();
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
-    };
+    raf = requestAnimationFrame(draw);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
   }, []);
-
-  return <canvas className="hero-sparkles" ref={ref} aria-hidden="true" />;
+  return <canvas ref={ref} className="hero-canvas" aria-hidden="true" />;
 }
 
 export default function HeroVideoPlaylist() {
-  const { heroVideos } = useStore();
-  const { t, pick } = useLang();
-
-  const playlist = useMemo(
-    () => (heroVideos || []).filter((v) => v.active !== false).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
-    [heroVideos]
-  );
-
+  const { videos } = useStore();
+  const { t, L } = useLang();
+  const list = videos.filter((v) => v.active);
   const [index, setIndex] = useState(0);
-  const [layer, setLayer] = useState(0); // 0 or 1 for seamless crossfade
-  const [layerSrcs, setLayerSrcs] = useState([0, playlist.length > 1 ? 1 : 0]);
+  const [slots, setSlots] = useState(() => [list[0], null]);
+  const [front, setFront] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0);
-  const [videoFailed, setVideoFailed] = useState({});
+  const [failed, setFailed] = useState({});
+  const refs = [useRef(null), useRef(null)];
+  const pending = useRef(null); // слой, который ждёт canplay
 
-  const ref0 = useRef(null);
-  const ref1 = useRef(null);
-  const refs = [ref0, ref1];
+  const item = list[index % Math.max(1, list.length)];
+  const usable = (v) => v && hasVideo(v.src) && !failed[v.src];
+  useWorld(item?.world);
 
-  const safeIdx = playlist.length > 0 ? index % playlist.length : 0;
-  const current = playlist[safeIdx];
-
-  const switchTo = useCallback((nextIdx) => {
-    if (playlist.length === 0) return;
-    const normalized = (nextIdx + playlist.length) % playlist.length;
-    const nextLayer = layer === 0 ? 1 : 0;
-    setLayerSrcs((prev) => {
-      const copy = [...prev];
-      copy[nextLayer] = normalized;
-      return copy;
-    });
-    setIndex(normalized);
-    setLayer(nextLayer);
+  const goTo = useCallback((i) => {
+    if (!list.length) return;
+    const next = (i + list.length) % list.length;
+    const back = 1 - front;
+    setIndex(next);
     setProgress(0);
-  }, [layer, playlist.length]);
+    setSlots((s) => s.map((v, k) => (k === back ? list[next] : v)));
+    const el = refs[back].current;
+    // Если слой уже держит этот же ролик, событие canplay не повторится
+    if (!usable(list[next]) || (el && slots[back]?.src === list[next].src && el.readyState >= 3)) {
+      if (el) el.currentTime = 0;
+      setFront(back);
+    } else pending.current = back;
+  }, [list, front, slots, failed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Каталог из Supabase мог прийти позже первого рендера
+  const signature = list.map((v) => v.id + v.src + v.poster).join();
+  useEffect(() => {
+    setIndex(0); setFront(0); setProgress(0); pending.current = null;
+    setSlots([list[0], null]);
+  }, [signature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    refs.forEach((r, idx) => {
-      const vid = r.current;
-      if (!vid) return;
-      vid.muted = muted;
-      if (idx === layer) {
-        if (playing) {
-          try { if (vid.currentTime > 0 && vid.ended) vid.currentTime = 0; } catch {}
-          vid.play().catch(() => {});
-        } else {
-          vid.pause();
-        }
-      } else {
-        vid.pause();
-      }
+    refs.forEach((r, k) => {
+      const el = r.current;
+      if (!el) return;
+      el.muted = muted || k !== front;
+      if (k === front && playing) el.play().catch(() => {});
+      else if (k !== front) setTimeout(() => el.pause(), 900); // после crossfade
+      else el.pause();
     });
-  }, [layer, index, playing, muted]);
+  }, [front, playing, muted, slots]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Poster fallback timer if video fails to load (6s Ken Burns slide)
+  // Режим постера: таймер заменяет onEnded, пока файла нет
   useEffect(() => {
-    if (!current || !videoFailed[current.id] || !playing) return;
-    const id = window.setInterval(() => {
-      setProgress((p) => {
-        if (p >= 100) {
-          switchTo(safeIdx + 1);
-          return 0;
-        }
-        return p + 1.6;
-      });
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [current, playing, safeIdx, switchTo, videoFailed]);
+    if (!playing || usable(item) || list.length < 2) return undefined;
+    const id = setInterval(() => setProgress((p) => Math.min(1, p + 0.1 / POSTER_SECONDS)), 100);
+    return () => clearInterval(id);
+  }, [playing, item, failed, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!current) return null;
+  useEffect(() => { if (progress >= 1 && !usable(item)) goTo(index + 1); }, [progress]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sparkleRgb =
-    current.collection_slug === 'mafia-noir' ? '220, 96, 118'
-      : current.collection_slug === 'royal-baroque' ? '232, 198, 112'
-        : '215, 225, 240';
-
-  const handleEnded = (lIdx) => {
-    if (lIdx !== layer) return;
-    switchTo(safeIdx + 1);
+  const ready = (k) => { if (pending.current === k) { pending.current = null; refs[k].current.currentTime = 0; setFront(k); } };
+  const ended = () => {
+    if (list.length === 1) { const el = refs[front].current; el.currentTime = 0; el.play().catch(() => {}); } else goTo(index + 1);
   };
 
-  const handleTime = (lIdx, e) => {
-    if (lIdx !== layer) return;
-    const v = e.currentTarget;
-    if (v.duration && Number.isFinite(v.duration)) {
-      setProgress(Math.min(100, (v.currentTime / v.duration) * 100));
-    }
-  };
-
+  if (!item) return null;
   return (
-    <section className="hero-playlist" data-collection={current.collection_slug}>
-      {[0, 1].map((lIdx) => {
-        const item = playlist[layerSrcs[lIdx] % playlist.length];
-        if (!item) return null;
-        const src = assetUrl(item.video_url);
-        const poster = assetUrl(item.poster_url);
-        const failed = Boolean(videoFailed[item.id]);
-        return (
-          <div key={lIdx} className={`hero-layer${lIdx === layer ? ' active' : ''}`}>
-            <img src={poster} alt="" className="hero-poster-kb" aria-hidden="true" />
-            {!failed && (
-              <video
-                ref={refs[lIdx]}
-                key={`${lIdx}-${src}`}
-                className="hero-video"
-                src={src}
-                poster={poster}
-                muted={muted}
-                playsInline
-                autoPlay={lIdx === layer}
-                preload="auto"
-                onEnded={() => handleEnded(lIdx)}
-                onTimeUpdate={(e) => handleTime(lIdx, e)}
-                onError={() => setVideoFailed((prev) => ({ ...prev, [item.id]: true }))}
-              />
-            )}
-          </div>
-        );
-      })}
-
-      <div className="hero-shade" />
-      <DiamondSparkles color={sparkleRgb} />
-
-      <div className="hero-copy container" key={current.id}>
-        <span className="hero-eyebrow">{pick(current, 'eyebrow')}</span>
-        <h1 className="hero-heading">{pick(current, 'title')}</h1>
-        <p className="hero-sub">{pick(current, 'subtitle')}</p>
-        <div className="hero-cta-group">
-          <Link to={current.cta_link || `/collections/${current.collection_slug}`} className="btn-gold lg">
-            {pick(current, 'cta_label')}
-          </Link>
-          <Link to="/catalog" className="btn-glass lg">{t.nav_catalog}</Link>
+    <section className="hero" data-world={item.world}>
+      {slots.map((v, k) => v && (
+        <div key={k} className={`hero-layer ${k === front ? 'on' : ''}`}>
+          <img key={v.poster} className={usable(v) ? '' : 'kenburns'} src={v.poster} alt="" />
+          {usable(v) && (
+            <video ref={refs[k]} src={v.src} poster={v.poster} playsInline muted autoPlay={k === front} preload="auto"
+              onCanPlay={() => ready(k)}
+              onEnded={() => k === front && ended()}
+              onTimeUpdate={(e) => k === front && setProgress(e.currentTarget.currentTime / (e.currentTarget.duration || 1))}
+              onError={() => { setFailed((f) => ({ ...f, [v.src]: true })); if (pending.current === k) { pending.current = null; setFront(k); } }} />
+          )}
         </div>
+      ))}
+      <div className="hero-shade" />
+      <Sparkles />
+      <div className="hero-copy">
+        <AnimatePresence mode="wait">
+          <motion.div key={item.id} initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.45 }}>
+            <p className="kicker">{L(item, 'subtitle')}</p>
+            <h1>{L(item, 'title')}</h1>
+            <Link className="btn btn-world" to={item.link || '/catalog'}>{t('explore')}</Link>
+          </motion.div>
+        </AnimatePresence>
       </div>
-
-      <div className="hero-bottom-bar container">
-        <div className="hero-segments">
-          {playlist.map((v, i) => (
-            <button
-              key={v.id}
-              type="button"
-              className={`hero-seg${i === safeIdx ? ' active' : ''}`}
-              onClick={() => switchTo(i)}
-            >
-              <span className="seg-label">0{i + 1} · {v.collection_slug.replace('-', ' ')}</span>
-              <span className="seg-track">
-                <span className="seg-fill" style={{ width: i === safeIdx ? `${progress}%` : i < safeIdx ? '100%' : '0%' }} />
-              </span>
+      <div className="hero-controls">
+        <div className="segments">
+          {list.map((v, i) => (
+            <button type="button" key={v.id} onClick={() => goTo(i)} aria-label={L(v, 'title')} aria-current={i === index}>
+              <i style={{ transform: `scaleX(${i < index ? 1 : i === index ? progress : 0})` }} />
+              <span className="num">{String(i + 1).padStart(2, '0')}</span>
             </button>
           ))}
         </div>
-
-        <div className="hero-controls">
-          <button type="button" className="ctrl-circle" onClick={() => switchTo(safeIdx - 1)} aria-label="Prev">
-            <ChevronLeft size={16} />
-          </button>
-          <button type="button" className="ctrl-pill" onClick={() => setPlaying((p) => !p)}>
-            {playing ? <Pause size={14} /> : <Play size={14} />}
-            <span>{playing ? t.pause : t.play}</span>
-          </button>
-          <button type="button" className="ctrl-circle" onClick={() => setMuted((m) => !m)} aria-label="Sound">
-            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-          </button>
-          <button type="button" className="ctrl-circle" onClick={() => switchTo(safeIdx + 1)} aria-label="Next">
-            <ChevronRight size={16} />
-          </button>
-        </div>
+        <button type="button" className="icon-btn" aria-label={t('prev')} onClick={() => goTo(index - 1)}><ChevronLeft size={18} /></button>
+        <button type="button" className="icon-btn" aria-label={t(playing ? 'pause' : 'play')} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+        <button type="button" className="icon-btn" aria-label={t('next')} onClick={() => goTo(index + 1)}><ChevronRight size={18} /></button>
+        <button type="button" className="icon-btn" aria-label={t('sound')} aria-pressed={!muted} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
       </div>
     </section>
   );

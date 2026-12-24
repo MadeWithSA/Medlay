@@ -1,55 +1,39 @@
 import { useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { supabase, store } from '../lib/supabase.js';
+import { useUI } from '../context/ToastContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
 import { useLang } from '../i18n/index.jsx';
 
-export default function ConciergeModal() {
-  const { conciergeOpen, setConciergeOpen, conciergeProduct, setConciergeProduct, submitConcierge } = useStore();
-  const { t, pick } = useLang();
+export default function ConciergeModal({ productId }) {
+  const { toast, close } = useUI();
+  const { user } = useAuth();
+  const { byId } = useStore();
+  const { t, L } = useLang();
+  const [busy, setBusy] = useState(false);
+  const product = productId && byId(productId);
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [note, setNote] = useState('');
-
-  if (!conciergeOpen) return null;
-
-  const close = () => {
-    setConciergeOpen(false);
-    setConciergeProduct(null);
-  };
-
-  const onSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    await submitConcierge({
-      customer_name: name,
-      customer_phone: phone,
-      product_id: conciergeProduct?.id || null,
-      product_name: conciergeProduct ? pick(conciergeProduct, 'name') : 'Bespoke Request',
-      message: note,
-    });
-    setName('');
-    setPhone('');
-    setNote('');
+    setBusy(true);
+    const row = { ...Object.fromEntries(new FormData(e.currentTarget)), product_id: productId || null, user_id: user?.id || null };
+    if (supabase) {
+      const { error } = await supabase.from('concierge_inquiries').insert(row);
+      if (error) { setBusy(false); toast(`${t('error')}: ${error.message}`); return; }
+    } else store.set('inquiries', [{ ...row, id: String(Date.now()), status: 'new', created_at: new Date().toISOString() }, ...store.get('inquiries', [])]);
+    toast(t(supabase ? 'sent' : 'sent_demo'));
     close();
   };
 
   return (
-    <div className="modal-backdrop" onClick={close}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="modal-close" onClick={close}><X size={18} /></button>
-        <div className="kicker"><Sparkles size={12} /> MEDLAY Private</div>
-        <h3 className="modal-title">{t.concierge_title}</h3>
-        <p className="modal-sub">
-          {conciergeProduct ? pick(conciergeProduct, 'name') : t.concierge_sub}
-        </p>
-
-        <form className="stack-form" onSubmit={onSubmit}>
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
-          <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone / Telegram" />
-          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ring size, engraving, preferred delivery date..." />
-          <button type="submit" className="btn-gold wide">{t.send_request}</button>
-        </form>
-      </div>
-    </div>
+    <form className="form" onSubmit={submit}>
+      <h3>{t('concierge_title')}</h3>
+      {product && <p className="muted">{L(product, 'name')}</p>}
+      <label>{t('name')}<input name="name" required maxLength={80} /></label>
+      <label>{t('contact')}<input name="contact" required maxLength={80} /></label>
+      <label>{t('budget')}<input name="budget" maxLength={60} /></label>
+      <label>{t('wish')}<textarea name="message" rows={4} required maxLength={1000} /></label>
+      <button className="btn btn-world" disabled={busy}>{t('send')}</button>
+    </form>
   );
 }

@@ -1,66 +1,40 @@
 import { useState } from 'react';
-import { Calculator, X } from 'lucide-react';
 import { useCurrency } from '../context/CurrencyContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { PURITIES, purityLabel } from '../lib/rates.js';
+
+export function RatesTable() {
+  const { rates, money } = useCurrency();
+  const { t } = useLang();
+  return (
+    <table className="table num">
+      <thead><tr><th>{t('purity')}</th><th>USD</th><th>UZS</th><th>AED</th></tr></thead>
+      <tbody>
+        {PURITIES.map((p) => (
+          <tr key={p}><td>{purityLabel(p)}</td><td>${rates[p]}</td><td>{money(rates[p], 'UZS')}</td><td>{(rates[p] * rates.AED).toFixed(1)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 export default function MetalRatesModal() {
-  const { rates, ratesModalOpen, setRatesModalOpen, formatPrice } = useCurrency();
+  const { rates, money, currency } = useCurrency();
   const { t } = useLang();
-  const [weight, setWeight] = useState(12);
-  const [purity, setPurity] = useState('au_750_usd');
-
-  if (!ratesModalOpen) return null;
-
-  const rows = [
-    { key: 'au_585_usd', label: 'Gold 585 (14K)' },
-    { key: 'au_750_usd', label: 'Gold 750 (18K)' },
-    { key: 'au_916_usd', label: 'Gold 916 (22K)' },
-    { key: 'au_999_usd', label: 'Gold 999 (24K)' },
-    { key: 'pt_950_usd', label: 'Platinum 950' },
-  ];
-
-  const calcUsd = (Number(weight) || 0) * (Number(rates[purity]) || 0);
-
+  const [grams, setGrams] = useState(10);
+  const [purity, setPurity] = useState('750');
   return (
-    <div className="modal-backdrop" onClick={() => setRatesModalOpen(false)}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="modal-close" onClick={() => setRatesModalOpen(false)}>
-          <X size={18} />
-        </button>
-        <div className="kicker"><Calculator size={12} /> {t.rates_kicker}</div>
-        <h3 className="modal-title">{t.calc_title}</h3>
-
-        <div className="fx-strip">
-          <div><span>USD / UZS</span><strong>{Math.round(rates.usd_uzs).toLocaleString('ru-RU')}</strong></div>
-          <div><span>USD / AED</span><strong>{Number(rates.usd_aed).toFixed(2)}</strong></div>
-          <div><span>Updated</span><strong>{rates.updated_at}</strong></div>
-        </div>
-
-        <table className="rates-table">
-          <thead>
-            <tr><th>Metal</th><th>USD / g</th><th>UZS / g</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key} className={purity === r.key ? 'selected' : ''} onClick={() => setPurity(r.key)}>
-                <td>{r.label}</td>
-                <td>${Number(rates[r.key]).toFixed(2)}</td>
-                <td>{Math.round(Number(rates[r.key]) * rates.usd_uzs).toLocaleString('ru-RU')} UZS</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="calc-box">
-          <label>{t.calc_weight}
-            <input type="number" min="0.5" step="0.5" value={weight} onChange={(e) => setWeight(e.target.value)} />
-          </label>
-          <div className="calc-result">
-            <span>{t.breakdown_metal}</span>
-            <strong>{formatPrice(calcUsd)}</strong>
-          </div>
-        </div>
+    <>
+      <h3>{t('rates_title')}</h3>
+      <p className="num muted">1 USD = {rates.UZS} UZS = {rates.AED} AED · {t('per_gram')}</p>
+      <RatesTable />
+      <div className="form grid-2">
+        <label>{t('weight')}<input type="number" min="0" step="0.1" value={grams} onChange={(e) => setGrams(e.target.value)} /></label>
+        <label>{t('purity')}
+          <select value={purity} onChange={(e) => setPurity(e.target.value)}>{PURITIES.map((p) => <option key={p} value={p}>{purityLabel(p)}</option>)}</select>
+        </label>
       </div>
-    </div>
+      <p className="big num">{t('metal_value')}: {money(Math.max(0, Number(grams)) * rates[purity], currency)}</p>
+    </>
   );
 }

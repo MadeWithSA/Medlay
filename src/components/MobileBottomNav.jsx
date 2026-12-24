@@ -1,40 +1,25 @@
-import { NavLink } from 'react-router-dom';
-import { Grid3X3, Heart, Home, ShoppingBag, User } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Home, LayoutGrid, TreePine, Heart, ShoppingBag, User } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { useLang } from '../i18n/index.jsx';
 
 export default function MobileBottomNav() {
+  const { favorites, cartCount } = useStore();
   const { t } = useLang();
-  const { favorites, cartTotals } = useStore();
-
+  const { pathname } = useLocation();
+  const items = [['/', Home, 'home'], ['/catalog', LayoutGrid, 'catalog'], ['/about', TreePine, 'about_short'], ['/cart', ShoppingBag, 'cart', cartCount], ['/favorites', Heart, 'favorites', favorites.length], ['/profile', User, 'profile']];
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-      <NavLink to="/" end className="mbn-item">
-        <Home size={19} />
-        <span>{t.nav_home}</span>
-      </NavLink>
-      <NavLink to="/catalog" className="mbn-item">
-        <Grid3X3 size={19} />
-        <span>{t.nav_catalog}</span>
-      </NavLink>
-      <NavLink to="/favorites" className="mbn-item">
-        <div className="mbn-icon-wrap">
-          <Heart size={19} />
-          {favorites.length > 0 && <i className="mbn-dot ruby">{favorites.length}</i>}
-        </div>
-        <span>{t.nav_favorites}</span>
-      </NavLink>
-      <NavLink to="/cart" className="mbn-item">
-        <div className="mbn-icon-wrap">
-          <ShoppingBag size={19} />
-          {cartTotals.count > 0 && <i className="mbn-dot">{cartTotals.count}</i>}
-        </div>
-        <span>{t.nav_cart}</span>
-      </NavLink>
-      <NavLink to="/profile" className="mbn-item">
-        <User size={19} />
-        <span>{t.nav_profile}</span>
-      </NavLink>
+    <nav className="bottom-nav glass">
+      {items.map(([to, Icon, key, count]) => {
+        const on = to === '/' ? pathname === '/' : pathname.startsWith(to);
+        return (
+          <NavLink key={to} to={to} end={to === '/'} className={on ? 'on' : ''}>
+            {on && <motion.i className="nav-pill" layoutId="nav-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            <Icon size={19} />{count > 0 && <b key={count}>{count}</b>}<span>{t(key)}</span>
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }

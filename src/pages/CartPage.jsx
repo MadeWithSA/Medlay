@@ -1,156 +1,121 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Heart, Minus, Plus, ShoppingBag, Tag, Trash2, TreePine } from 'lucide-react';
-import { assetUrl } from '../data/seedCatalog.js';
-import { useAuth } from '../context/AuthContext.jsx';
-import { useCurrency } from '../context/CurrencyContext.jsx';
+import { Minus, Plus, Trash2, Heart, Gift } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useUI } from '../context/ToastContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { ALLOYS, cartTotals } from '../lib/rates.js';
+import { isDemo } from '../lib/supabase.js';
+import { Img } from '../components/ProductCard.jsx';
 
 export default function CartPage() {
-  const {
-    cart, cartTotals, updateCartQty, removeFromCart, toggleFavorite,
-    appliedPromo, applyPromoCode, placeOrder,
-  } = useStore();
-  const { formatPrice } = useCurrency();
+  const { cartLines, setQty, removeLine, favorites, toggleFavorite, findPromo, placeOrder } = useStore();
+  const { money } = useCurrency();
   const { profile } = useAuth();
-  const { t, pick } = useLang();
+  const { toast } = useUI();
+  const { t, L, lang } = useLang();
+  const [code, setCode] = useState('');
+  const [promo, setPromo] = useState(null);
+  const [card, setCard] = useState('');
+  const [done, setDone] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const totals = cartTotals(cartLines, promo?.percent || 0);
 
-  const [promoInput, setPromoInput] = useState(appliedPromo?.code || '');
-  const [promoState, setPromoState] = useState(null);
-  const [name, setName] = useState(profile.full_name || '');
-  const [phone, setPhone] = useState(profile.phone || '');
-  const [city, setCity] = useState(profile.city || 'Tashkent');
-  const [address, setAddress] = useState(profile.address || '');
-  const [deliveryMethod, setDeliveryMethod] = useState('DHL Express Worldwide');
-  const [giftNote, setGiftNote] = useState('');
-  const [result, setResult] = useState(null);
-
-  const handlePromo = (e) => {
+  const apply = async (e) => {
     e.preventDefault();
-    const res = applyPromoCode(promoInput);
-    setPromoState(res.ok ? res.promo : 'invalid');
+    try {
+      const percent = await findPromo(code);
+      setPromo(percent ? { code: code.trim().toUpperCase(), percent } : null);
+      toast(t(percent ? 'promo_ok' : 'promo_bad'));
+    } catch (err) { toast(`${t('error')}: ${err.message}`); }
   };
 
-  const handleOrder = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const done = await placeOrder({ name, phone, city, address, deliveryMethod, giftNote });
-    if (done) setResult(done);
+    setBusy(true);
+    try {
+      setDone(await placeOrder(Object.fromEntries(new FormData(e.currentTarget)), { promo, card }));
+      window.scrollTo(0, 0);
+    } catch (err) { toast(`${t('error')}: ${err.message}`); }
+    setBusy(false);
   };
 
-  if (result) {
+  if (done) {
     return (
-      <div className="page-pad container">
-        <div className="success-card">
-          <CheckCircle2 size={46} className="success-ico" />
-          <span className="kicker">MEDLAY Haute Joaillerie</span>
-          <h1>{t.order_done}</h1>
-          <p>{result.order.order_number} · {t.tab_trees}: <strong>#{result.tree.code}</strong></p>
-          <p className="muted">{result.tree.species} — GPS {result.tree.coords}</p>
-          <div className="hero-cta-group">
-            <Link to="/profile" className="btn-gold">{t.nav_profile}</Link>
-            <Link to="/trees" className="btn-outline">{t.nav_trees}</Link>
-          </div>
-        </div>
-      </div>
+      <section className="section center narrow">
+        <h1>{t('order_done')}</h1>
+        <p className="big num">{done.number}</p>
+        {done.certificates?.length > 0 && <p>{t('my_trees')}: <b className="num">{done.certificates.join(', ')}</b> · {t('tree_pending')}</p>}
+        {isDemo && <p className="muted">{t('demo_order')}</p>}
+        <Link className="btn btn-gold" to="/profile">{t('orders')}</Link>
+      </section>
+    );
+  }
+  if (!cartLines.length) {
+    return (
+      <section className="section center narrow">
+        <h1>{t('cart')}</h1><p className="muted">{t('cart_empty')}</p>
+        <Link className="btn btn-gold" to="/catalog">{t('catalog')}</Link>
+      </section>
     );
   }
 
   return (
-    <div className="page-pad container">
-      <div className="page-head-row">
+    <section className="section">
+      <h1>{t('cart')}</h1>
+      <div className="cart">
         <div>
-          <span className="kicker">MEDLAY Bag</span>
-          <h1 className="page-h1">{t.cart_title}</h1>
-        </div>
-      </div>
-
-      {cart.length === 0 ? (
-        <div className="empty-box">
-          <ShoppingBag size={36} className="muted" />
-          <p>{t.cart_empty}</p>
-          <Link to="/catalog" className="btn-gold">{t.nav_catalog}</Link>
-        </div>
-      ) : (
-        <div className="cart-grid">
-          <div className="cart-list">
-            {cart.map((item) => (
-              <div className="cart-row" key={item.key}>
-                <Link to={`/product/${item.slug}`} className="cart-thumb">
-                  <img src={assetUrl(item.image_url)} alt={pick(item, 'name')} />
-                </Link>
-                <div className="cart-copy">
-                  <span className="j-badge">{item.col_name}</span>
-                  <Link to={`/product/${item.slug}`} className="cart-name">{pick(item, 'name')}</Link>
-                  <div className="cart-meta">{item.alloy} • {item.size}</div>
-                  <strong className="cart-price">{formatPrice(item.unit_usd * item.qty)}</strong>
-                </div>
-                <div className="cart-actions">
-                  <div className="qty-box">
-                    <button type="button" onClick={() => updateCartQty(item.key, -1)}><Minus size={13} /></button>
-                    <span>{item.qty}</span>
-                    <button type="button" onClick={() => updateCartQty(item.key, 1)}><Plus size={13} /></button>
+          {cartLines.map((l) => (
+            <article key={l.key} className="line">
+              <Link to={`/product/${l.product.slug}`}><Img src={l.product.image} alt="" /></Link>
+              <div>
+                <Link to={`/product/${l.product.slug}`} className="card-title">{L(l.product, 'name')}</Link>
+                <div className="muted small">{[ALLOYS[l.alloy]?.[lang], l.size, t(`box_${l.box}`), l.engraving && `«${l.engraving}»`].filter(Boolean).join(' · ')}</div>
+                <div className="row">
+                  <div className="qty">
+                    <button type="button" aria-label="−" onClick={() => setQty(l.key, l.qty - 1)}><Minus size={14} /></button>
+                    <span className="num">{l.qty}</span>
+                    <button type="button" aria-label="+" onClick={() => setQty(l.key, l.qty + 1)}><Plus size={14} /></button>
                   </div>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title={t.move_fav}
-                    onClick={() => { toggleFavorite(item.product_id); removeFromCart(item.key); }}
-                  >
-                    <Heart size={15} />
-                  </button>
-                  <button type="button" className="icon-btn danger" title={t.remove} onClick={() => removeFromCart(item.key)}>
-                    <Trash2 size={15} />
-                  </button>
+                  <button type="button" className="link" onClick={() => { if (!favorites.includes(l.id)) toggleFavorite(l.id); removeLine(l.key); }}><Heart size={14} /> {t('move_fav')}</button>
+                  <button type="button" className="link" onClick={() => removeLine(l.key)}><Trash2 size={14} /> {t('remove')}</button>
                 </div>
               </div>
-            ))}
-          </div>
-
-          <aside className="cart-summary">
-            <form className="promo-row" onSubmit={handlePromo}>
-              <div className="search-field compact">
-                <Tag size={14} />
-                <input value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder={t.promo_ph} />
-              </div>
-              <button type="submit" className="btn-outline sm">{t.apply}</button>
-            </form>
-            {promoState && promoState !== 'invalid' && (
-              <div className="promo-ok">{t.promo_ok(promoState.code, promoState.discount_pct)}</div>
-            )}
-            {promoState === 'invalid' && <div className="promo-bad">{t.promo_bad}</div>}
-
-            <div className="sum-lines">
-              <div><span>{t.subtotal}</span><strong>{formatPrice(cartTotals.subtotalUsd)}</strong></div>
-              {cartTotals.setDiscountUsd > 0 && (
-                <div className="green"><span>{t.set_discount}</span><strong>−{formatPrice(cartTotals.setDiscountUsd)}</strong></div>
-              )}
-              {cartTotals.promoDiscountUsd > 0 && (
-                <div className="green"><span>{t.promo_discount}</span><strong>−{formatPrice(cartTotals.promoDiscountUsd)}</strong></div>
-              )}
-              <div><span>DHL</span><strong className="gold">{t.delivery_free}</strong></div>
-              <div className="grand"><span>{t.total}</span><strong>{formatPrice(cartTotals.totalUsd)}</strong></div>
-            </div>
-
-            <form className="stack-form" onSubmit={handleOrder}>
-              <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Name" />
-              <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone / Telegram" />
-              <input required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" />
-              <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Address" />
-              <select value={deliveryMethod} onChange={(e) => setDeliveryMethod(e.target.value)}>
-                <option value="DHL Express Worldwide">DHL Express Worldwide</option>
-                <option value="VIP Tashkent Courier">VIP Tashkent Courier</option>
-                <option value="Showroom Pickup">Showroom Pickup</option>
-              </select>
-              <textarea rows={2} value={giftNote} onChange={(e) => setGiftNote(e.target.value)} placeholder={t.gift_card_ph} />
-              <button type="submit" className="btn-gold lg wide">
-                <TreePine size={16} />
-                <span>{t.place_order}</span>
-              </button>
-            </form>
-          </aside>
+              <div className="price num">{money(l.unit * l.qty)}</div>
+            </article>
+          ))}
         </div>
-      )}
-    </div>
+        <aside className="summary glass">
+          <h3>{t('summary')}</h3>
+          <dl className="specs num">
+            <dt>{t('subtotal')}</dt><dd>{money(totals.subtotal)}</dd>
+            {totals.setDiscount > 0 && <><dt>{t('set_discount')}</dt><dd>−{money(totals.setDiscount)}</dd></>}
+            {totals.promoDiscount > 0 && <><dt>{promo.code} (−{promo.percent}%)</dt><dd>−{money(totals.promoDiscount)}</dd></>}
+            <dt><b>{t('total')}</b></dt><dd><b>{money(totals.total)}</b></dd>
+          </dl>
+          <form className="row" onSubmit={apply}>
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('promo')} />
+            <button className="btn btn-ghost btn-sm">{t('apply')}</button>
+          </form>
+          <div className="form">
+            <label><span><Gift size={14} /> {t('gift')}</span><textarea rows={2} maxLength={240} value={card} onChange={(e) => setCard(e.target.value)} placeholder={t('card_text')} /></label>
+          </div>
+          <form className="form" onSubmit={submit} key={profile?.id || 'guest'}>
+            <h3>{t('checkout')}</h3>
+            <label>{t('name')}<input name="name" required maxLength={80} defaultValue={profile?.full_name || ''} /></label>
+            <label>{t('phone')}<input name="phone" type="tel" required pattern="[+\d\s\(\)\-]{7,20}" defaultValue={profile?.phone || ''} /></label>
+            <label>{t('city')}<input name="city" required maxLength={60} defaultValue={profile?.city || ''} /></label>
+            <label>{t('address')}<input name="address" required maxLength={200} defaultValue={profile?.address || ''} /></label>
+            <label>{t('delivery')}
+              <select name="delivery"><option value="courier">{t('courier')}</option><option value="dhl">{t('dhl')}</option></select>
+            </label>
+            <label>{t('comment')}<textarea name="comment" rows={2} maxLength={400} /></label>
+            <button className="btn btn-gold" disabled={busy}>{t('place')} · {money(totals.total)}</button>
+          </form>
+        </aside>
+      </div>
+    </section>
   );
 }

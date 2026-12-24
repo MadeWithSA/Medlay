@@ -1,71 +1,43 @@
-export const DEFAULT_METAL_RATES = {
-  usd_uzs: 12850,
-  usd_aed: 3.67,
-  au_585_usd: 51.0, // 14K $/g
-  au_750_usd: 65.2, // 18K $/g
-  au_916_usd: 79.4, // 22K $/g
-  au_999_usd: 86.5, // 24K $/g
-  pt_950_usd: 33.4, // Platinum 950 $/g
-  updated_at: '2026-12-23',
+// Стартовые курсы на 23.12.2026: ЦБ РУз USD/UZS, спот золота ≈115.42 $/г, платины ≈1314.77 $/унц.
+export const DEFAULT_RATES = {
+  UZS: 12064, AED: 3.6725,
+  585: 67.52, 750: 86.57, 916: 105.72, 999: 115.3, pt950: 40.16,
+};
+export const PURITIES = ['585', '750', '916', '999', 'pt950'];
+export const purityLabel = (p) => (p === 'pt950' ? 'Pt 950' : `Au ${p}`);
+
+export const ALLOYS = {
+  y585: { purity: '585', density: 13.1, color: '#d9b766', ru: 'Золото 585 жёлтое', uz: '585 sariq oltin', en: '14K Yellow Gold' },
+  y750: { purity: '750', density: 15.5, color: '#e3b448', ru: 'Золото 750 (18K) жёлтое', uz: '750 (18K) sariq oltin', en: '18K Yellow Gold' },
+  w750: { purity: '750', density: 15.7, color: '#d9dbe0', ru: 'Золото 750 (18K) белое', uz: '750 (18K) oq oltin', en: '18K White Gold' },
+  r750: { purity: '750', density: 15.2, color: '#d99a86', ru: 'Золото 750 (18K) розовое', uz: '750 (18K) pushti oltin', en: '18K Rose Gold' },
+  pt950: { purity: 'pt950', density: 20.1, color: '#b9c4d0', ru: 'Платина 950', uz: 'Platina 950', en: 'Platinum 950' },
 };
 
-export const ALLOY_OPTIONS = [
-  { key: 'au_585_yellow', purityKey: 'au_585_usd', purityLabel: '585 (14K)', labelRu: 'Золото 585 Жёлтое', labelUz: '585 Sariq Oltin', labelEn: '14K Yellow Gold (585)', mult: 0.88, swatch: '#d6b05c' },
-  { key: 'au_750_white', purityKey: 'au_750_usd', purityLabel: '750 (18K)', labelRu: 'Золото 750 Белое', labelUz: '750 Oq Oltin', labelEn: '18K White Gold (750)', mult: 1.0, swatch: '#d7dce3' },
-  { key: 'au_750_yellow', purityKey: 'au_750_usd', purityLabel: '750 (18K)', labelRu: 'Золото 750 Жёлтое', labelUz: '750 Sariq Oltin', labelEn: '18K Yellow Gold (750)', mult: 1.0, swatch: '#e2bd6a' },
-  { key: 'au_750_rose', purityKey: 'au_750_usd', purityLabel: '750 (18K)', labelRu: 'Золото 750 Розовое', labelUz: '750 Pushti Oltin', labelEn: '18K Rose Gold (750)', mult: 1.02, swatch: '#dda08c' },
-  { key: 'pt_950', purityKey: 'pt_950_usd', purityLabel: 'Pt 950', labelRu: 'Платина 950', labelUz: 'Platina 950', labelEn: 'Platinum 950', mult: 1.15, swatch: '#b8c4d4' },
-];
-
-export const CURRENCY_META = {
-  UZS: { prefix: '', suffix: ' UZS', label: 'UZS' },
-  USD: { prefix: '$', suffix: '', label: 'USD' },
-  AED: { prefix: '', suffix: ' AED', label: 'AED' },
-};
-
-export function formatMoney(usdAmount, currency = 'UZS', rates = DEFAULT_METAL_RATES) {
-  const safeUsd = Number(usdAmount) || 0;
-  const factor = currency === 'USD' ? 1 : currency === 'AED' ? (Number(rates.usd_aed) || 3.67) : (Number(rates.usd_uzs) || 12850);
-  const val = Math.round(safeUsd * factor);
-  const spaced = val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  const meta = CURRENCY_META[currency] || CURRENCY_META.UZS;
-  return `${meta.prefix}${spaced}${meta.suffix}`;
+export function priceFor(product, alloyKey, rates) {
+  const base = ALLOYS[product.alloy] || ALLOYS.y750;
+  const sel = ALLOYS[alloyKey] || base;
+  const weight = (Number(product.weight_g) * sel.density) / base.density;
+  const metal = weight * Number(rates[sel.purity]);
+  const craft = Math.max(0, Number(product.base_price_usd) - Number(product.weight_g) * Number(rates[base.purity]));
+  return { weight: Math.round(weight * 100) / 100, metal, craft, total: Math.round(metal + craft) };
 }
 
-export function calcPriceBreakdown(product, alloyKey, rates = DEFAULT_METAL_RATES) {
-  const alloy = ALLOY_OPTIONS.find((a) => a.key === alloyKey) || ALLOY_OPTIONS[2];
-  const baseWeight = Number(product?.weight_g) || 10;
-  const adjustedWeight = +(baseWeight * (alloy.key === 'pt_950' ? 1.28 : alloy.key === 'au_585_yellow' ? 0.9 : 1)).toFixed(1);
-  const metalUsdPerGram = Number(rates[alloy.purityKey]) || 65.2;
-  const metalValueUsd = Math.round(adjustedWeight * metalUsdPerGram);
-  const finalUsd = Math.round((Number(product?.price_usd) || 0) * alloy.mult);
-  const oldUsd = Math.round((Number(product?.old_price_usd) || 0) * alloy.mult);
-  const craftAndStonesUsd = Math.max(0, finalUsd - metalValueUsd);
+export const fromPrice = (product, rates) =>
+  Math.min(...Object.keys(ALLOYS).map((k) => priceFor(product, k, rates).total));
 
-  return {
-    alloy,
-    adjustedWeight,
-    metalUsdPerGram,
-    metalValueUsd,
-    craftAndStonesUsd,
-    finalUsd,
-    oldUsd,
-  };
+export function formatMoney(usd, currency, rates) {
+  const group = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  if (currency === 'USD') return `$${group(usd)}`;
+  if (currency === 'AED') return `${group(usd * rates.AED)} AED`;
+  return `${group(Math.round((usd * rates.UZS) / 1000) * 1000)} UZS`;
 }
 
-export async function fetchLiveSpotRatesFallback() {
-  try {
-    const res = await fetch('https://open.er-api.com/v6/latest/USD');
-    if (!res.ok) return null;
-    const json = await res.json();
-    const uzs = json?.rates?.UZS;
-    const aed = json?.rates?.AED;
-    if (!uzs && !aed) return null;
-    return {
-      usd_uzs: uzs ? Math.round(uzs) : DEFAULT_METAL_RATES.usd_uzs,
-      usd_aed: aed ? +aed.toFixed(2) : DEFAULT_METAL_RATES.usd_aed,
-    };
-  } catch {
-    return null;
-  }
+export function cartTotals(lines, promoPercent = 0) {
+  const subtotal = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+  const count = {};
+  lines.forEach((l) => { count[l.product.collection] = (count[l.product.collection] || 0) + l.qty; });
+  const setDiscount = Math.round(lines.reduce((s, l) => s + (count[l.product.collection] >= 2 ? l.unit * l.qty * 0.05 : 0), 0));
+  const promoDiscount = Math.round(((subtotal - setDiscount) * promoPercent) / 100);
+  return { subtotal, setDiscount, promoDiscount, total: subtotal - setDiscount - promoDiscount };
 }

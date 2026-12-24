@@ -1,83 +1,56 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, ShoppingBag } from 'lucide-react';
-import { assetUrl } from '../data/seedCatalog.js';
-import { ALLOY_OPTIONS } from '../lib/rates.js';
-import { useCurrency } from '../context/CurrencyContext.jsx';
+import { motion } from 'framer-motion';
+import { Heart, Eye, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useUI } from '../context/ToastContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { ALLOYS, priceFor, fromPrice } from '../lib/rates.js';
+import { resolveImage, PLACEHOLDER } from '../lib/supabase.js';
+
+export function FavButton({ id }) {
+  const { favorites, toggleFavorite } = useStore();
+  const { t } = useLang();
+  const on = favorites.includes(id);
+  return (
+    <button type="button" className={`icon-btn fav ${on ? 'on' : ''}`} aria-pressed={on} aria-label={t(on ? 'fav_remove' : 'fav_add')} onClick={() => toggleFavorite(id)}>
+      <Heart size={18} fill={on ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
+export function Img({ src, alt, ...rest }) {
+  const path = resolveImage(src);
+  return <img src={path} alt={alt} loading="lazy" onError={(e) => { if (!e.currentTarget.src.endsWith(PLACEHOLDER)) e.currentTarget.src = PLACEHOLDER; }} {...rest} />;
+}
 
 export default function ProductCard({ product }) {
-  const { favorites, toggleFavorite, addToCart } = useStore();
-  const { formatPrice, breakdown } = useCurrency();
-  const { t, pick } = useLang();
-
-  const [alloyKey, setAlloyKey] = useState('au_750_yellow');
-  const [imgSrc, setImgSrc] = useState(assetUrl(product.image_url));
-  const isFav = favorites.includes(product.id);
-  const price = breakdown(product, alloyKey);
-
+  const [alloy, setAlloy] = useState(null);
+  const { addToCart } = useStore();
+  const { rates, money } = useCurrency();
+  const { open, toast } = useUI();
+  const { t, L, lang } = useLang();
+  const price = alloy ? money(priceFor(product, alloy, rates).total) : `${t('from')} ${money(fromPrice(product, rates))}`;
+  const metal = ALLOYS[alloy || product.alloy];
   return (
-    <article className="j-card" data-collection={product.collection_slug}>
-      <div className="j-card-top">
-        <span className="j-badge">{product.col_name}</span>
-        <button
-          type="button"
-          className={`j-fav${isFav ? ' active' : ''}`}
-          onClick={() => toggleFavorite(product.id)}
-          aria-label={isFav ? t.in_fav : t.add_fav}
-        >
-          <Heart size={15} fill={isFav ? 'currentColor' : 'none'} />
-        </button>
-      </div>
-
-      <Link to={`/product/${product.slug}`} className="j-stage">
-        <img
-          src={imgSrc}
-          alt={pick(product, 'name')}
-          loading="lazy"
-          onError={() => {
-            if (product.image_url && imgSrc !== assetUrl(product.image_url)) {
-              setImgSrc(assetUrl(product.image_url));
-            }
-          }}
-        />
-      </Link>
-
-      <div className="j-info">
-        <div className="j-swatches" aria-label="Alloy">
-          {ALLOY_OPTIONS.slice(0, 5).map((opt) => (
-            <button
-              key={opt.key}
-              type="button"
-              className={`swatch-dot${alloyKey === opt.key ? ' active' : ''}`}
-              style={{ background: opt.swatch }}
-              title={pick(opt, 'label')}
-              onClick={() => setAlloyKey(opt.key)}
-            />
-          ))}
-        </div>
-
-        <Link to={`/product/${product.slug}`} className="j-title">{pick(product, 'name')}</Link>
-        <p className="j-specs">{product.purity} • {product.carat} • {product.weight_g} g</p>
-
-        <div className="j-price-row">
-          {price.oldUsd > price.finalUsd && <span className="price-old">{formatPrice(price.oldUsd)}</span>}
-          <span className="price-now">{t.from}{formatPrice(price.finalUsd)}</span>
-        </div>
-
-        <div className="j-actions">
-          <Link to={`/product/${product.slug}`} className="btn-outline sm">{t.details}</Link>
-          <button
-            type="button"
-            className="btn-gold sm"
-            onClick={() => addToCart(product, { alloy: pick(price.alloy, 'label'), unit_usd: price.finalUsd })}
-          >
-            <ShoppingBag size={13} />
-            <span>{t.add_cart}</span>
-          </button>
+    <motion.article className="card" data-world={product.collection} initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }}>
+      <div className="card-media">
+        <Link to={`/product/${product.slug}`}><Img src={product.image} alt={L(product, 'name')} /></Link>
+        <FavButton id={product.id} />
+        <div className="card-actions">
+          <button type="button" className="icon-btn" aria-label={t('quick')} onClick={() => open('quick', { id: product.id })}><Eye size={17} /></button>
+          <button type="button" className="icon-btn" aria-label={t('add')} onClick={() => addToCart(product.id, { alloy: alloy || product.alloy }) && toast(t('added'))}><ShoppingBag size={17} /></button>
         </div>
       </div>
-    </article>
+      <Link to={`/product/${product.slug}`} className="card-title">{L(product, 'name')}</Link>
+      <div className="muted small">{metal[lang]}</div>
+      <div className="swatches">
+        {['y585', 'w750', 'r750', 'pt950'].map((k) => (
+          <button type="button" key={k} className={`swatch ${(alloy || product.alloy) === k ? 'on' : ''}`} style={{ background: ALLOYS[k].color }} title={ALLOYS[k].en} aria-label={ALLOYS[k].en} onClick={() => setAlloy(k)} />
+        ))}
+      </div>
+      <div className="price num">{price}</div>
+    </motion.article>
   );
 }

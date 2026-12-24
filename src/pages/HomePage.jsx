@@ -1,163 +1,112 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Award, Calculator, ShieldCheck, TreePine, Truck } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Truck, ShieldCheck, TreePine, Award } from 'lucide-react';
 import HeroVideoPlaylist from '../components/HeroVideoPlaylist.jsx';
-import ProductCard from '../components/ProductCard.jsx';
-import PanoramaShowcase from '../components/PanoramaShowcase.jsx';
-import { CURATED_SETS, SCENE_GALLERY, assetUrl } from '../data/seedCatalog.js';
-import { useCurrency } from '../context/CurrencyContext.jsx';
+import WorldTiles from '../components/WorldTiles.jsx';
+import ProductCard, { Img } from '../components/ProductCard.jsx';
 import { useStore } from '../context/StoreContext.jsx';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useUI } from '../context/ToastContext.jsx';
 import { useLang } from '../i18n/index.jsx';
+import { LOOKS } from '../data/seedCatalog.js';
+import { WORLDS } from '../data/worlds.js';
+
+const reveal = { initial: { opacity: 0, y: 40 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.8 } };
+
+// Число плавно «набегает», когда появляется на экране
+function Counter({ to, suffix = '' }) {
+  const ref = useRef(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let raf;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const start = performance.now();
+      const tick = (now) => {
+        const k = Math.min(1, (now - start) / 1400);
+        setN(Math.round(to * (1 - (1 - k) ** 3)));
+        if (k < 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+    io.observe(ref.current);
+    return () => { io.disconnect(); cancelAnimationFrame(raf); };
+  }, [to]);
+  return <b ref={ref} className="num">{n}{suffix}</b>;
+}
 
 export default function HomePage() {
-  const { products, trees, addToCart } = useStore();
-  const { rates, formatPrice, setRatesModalOpen } = useCurrency();
-  const { t, pick } = useLang();
+  const { products, byId, addToCart } = useStore();
+  const { money } = useCurrency();
+  const { toast } = useUI();
+  const { t, L } = useLang();
 
-  const bestsellers = products.filter((p) => p.bestseller).slice(0, 8);
-  const editorialScenes = SCENE_GALLERY.slice(0, 4);
-
-  const handleAddSet = (setObj) => {
-    const byId = new Map(products.map((p) => [p.id, p]));
-    setObj.product_ids.forEach((pid) => {
-      const item = byId.get(pid);
-      if (item) addToCart(item);
-    });
+  const buyLook = (look) => {
+    const added = look.items.filter((id) => addToCart(id)).length;
+    if (added) toast(`${t('added')}: ${added}`);
   };
 
   return (
-    <div className="home-page">
+    <>
       <HeroVideoPlaylist />
 
-      <section className="pillars-strip">
-        <div className="container pillars-grid">
-          <div className="pillar"><Truck size={20} /><div><strong>{t.p1_t}</strong><span>{t.p1_d}</span></div></div>
-          <div className="pillar"><ShieldCheck size={20} /><div><strong>{t.p2_t}</strong><span>{t.p2_d}</span></div></div>
-          <div className="pillar"><TreePine size={20} /><div><strong>{t.p3_t}</strong><span>{t.p3_d}</span></div></div>
-          <div className="pillar"><Award size={20} /><div><strong>{t.p4_t}</strong><span>{t.p4_d}</span></div></div>
+      <motion.section className="section about-teaser" {...reveal}>
+        <p className="kicker center">{t('facts')}</p>
+        <h2>{t('about_title')}</h2>
+        <p className="lead">{t('about_text')}</p>
+        <div className="facts">
+          <div><Counter to={products.length} /><span>{t('f_pieces')}</span></div>
+          <div><Counter to={WORLDS.length} /><span>{t('f_worlds')}</span></div>
+          <div><Counter to={1} /><span>{t('f_tree')}</span></div>
+          <div><Counter to={75} suffix="%" /><span>{t('f_gold')}</span></div>
         </div>
+        <p className="center"><Link className="btn btn-ghost" to="/about">{t('read_more')}</Link></p>
+      </motion.section>
+
+      <ul className="advantages">
+        {[[Truck, 'adv1'], [ShieldCheck, 'adv2'], [TreePine, 'adv3'], [Award, 'adv4']].map(([Icon, k]) => <li key={k}><Icon size={20} />{t(k)}</li>)}
+      </ul>
+
+      <section className="section">
+        <h2>{t('choose_world')}</h2>
+        <WorldTiles />
       </section>
 
-      <section className="sec-block">
-        <div className="container">
-          <div className="sec-head">
-            <span className="kicker">{t.bs_kicker}</span>
-            <h2 className="sec-title">{t.bs_title}</h2>
-            <p className="sec-sub">{t.bs_sub}</p>
-          </div>
-          <div className="products-grid">
-            {bestsellers.map((p) => <ProductCard key={p.id} product={p} />)}
-          </div>
-          <div className="center-row">
-            <Link to="/catalog" className="btn-gold lg">
-              <span>{t.view_all_catalog} ({products.length})</span>
-              <ArrowRight size={15} />
-            </Link>
-          </div>
-        </div>
+      <section className="section">
+        <h2>{t('bestsellers')}</h2>
+        <div className="grid">{products.filter((p) => p.is_bestseller).slice(0, 8).map((p) => <ProductCard key={p.id} product={p} />)}</div>
       </section>
 
-      <section className="rates-panel-sec">
-        <div className="container">
-          <div className="rates-panel">
-            <div>
-              <span className="kicker">{t.rates_kicker}</span>
-              <h3>{t.rates_title}</h3>
-            </div>
-            <div className="rates-mini-grid">
-              <div><span>USD / UZS</span><strong>{Math.round(rates.usd_uzs).toLocaleString('ru-RU')}</strong></div>
-              <div><span>Au 585 (14K)</span><strong>${Number(rates.au_585_usd).toFixed(1)}/g</strong></div>
-              <div><span>Au 750 (18K)</span><strong>${Number(rates.au_750_usd).toFixed(1)}/g</strong></div>
-              <div><span>Au 916 (22K)</span><strong>${Number(rates.au_916_usd).toFixed(1)}/g</strong></div>
-              <div><span>Au 999 (24K)</span><strong>${Number(rates.au_999_usd).toFixed(1)}/g</strong></div>
-              <div><span>Pt 950</span><strong>${Number(rates.pt_950_usd).toFixed(1)}/g</strong></div>
-            </div>
-            <button type="button" className="btn-outline" onClick={() => setRatesModalOpen(true)}>
-              <Calculator size={15} />
-              <span>{t.rates_open_calc}</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <PanoramaShowcase />
-
-      <section className="sec-block">
-        <div className="container">
-          <div className="sec-head">
-            <span className="kicker">{t.scenes_kicker}</span>
-            <h2 className="sec-title">{t.scenes_title}</h2>
-          </div>
-          <div className="editorial-grid">
-            {editorialScenes.map((sc) => (
-              <Link key={sc.id} to={`/collections/${sc.slug}`} className="editorial-card">
-                <img src={assetUrl(sc.img)} alt={pick(sc, 'title')} loading="lazy" />
-                <div className="editorial-shade" />
-                <div className="editorial-copy">
-                  <h3>{pick(sc, 'title')}</h3>
-                  <p>{pick(sc, 'desc')}</p>
+      <motion.section className="section" {...reveal}>
+        <h2>{t('looks')}</h2>
+        <div className="looks">
+          {LOOKS.map((look) => {
+            const items = look.items.map(byId).filter(Boolean);
+            // База — цена в сплаве по умолчанию, ровно как при добавлении в корзину
+            const full = items.reduce((s, p) => s + Number(p.base_price_usd), 0);
+            return (
+              <article key={look.id} className="look" data-world={look.collection}>
+                <h3>{look.name}</h3>
+                <div className="look-items">
+                  {items.map((p) => <Link key={p.id} to={`/product/${p.slug}`} title={L(p, 'name')}><Img src={p.image} alt={L(p, 'name')} /></Link>)}
                 </div>
-              </Link>
-            ))}
-          </div>
+                <p className="num">{t('set_total')}: <s className="muted">{money(full)}</s> <b>{money(full * 0.95)}</b></p>
+                <button type="button" className="btn btn-world" onClick={() => buyLook(look)}>{t('buy_set')}</button>
+              </article>
+            );
+          })}
         </div>
-      </section>
+      </motion.section>
 
-      <section className="sec-block soft-bg">
-        <div className="container">
-          <div className="sec-head">
-            <span className="kicker">{t.sets_kicker}</span>
-            <h2 className="sec-title">{t.sets_title}</h2>
-            <p className="sec-sub">{t.sets_sub}</p>
-          </div>
-          <div className="sets-grid">
-            {CURATED_SETS.map((s) => {
-              const items = s.product_ids.map((id) => products.find((p) => p.id === id)).filter(Boolean);
-              const rawSum = items.reduce((sum, p) => sum + p.price_usd, 0);
-              const setSum = Math.round(rawSum * 0.95);
-              return (
-                <div className="set-card" key={s.id} data-collection={s.slug}>
-                  <div className="set-thumbs">
-                    {items.map((it) => (
-                      <Link key={it.id} to={`/product/${it.slug}`} className="set-thumb">
-                        <img src={assetUrl(it.image_url)} alt={pick(it, 'name')} />
-                      </Link>
-                    ))}
-                  </div>
-                  <h3>{pick(s, 'title')}</h3>
-                  <p>{pick(s, 'desc')}</p>
-                  <div className="set-price">
-                    <span className="price-old">{formatPrice(rawSum)}</span>
-                    <strong>{formatPrice(setSum)}</strong>
-                  </div>
-                  <button type="button" className="btn-gold wide" onClick={() => handleAddSet(s)}>
-                    {t.buy_set}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <section className="finale">
+        <motion.div {...reveal}>
+          <h2>{t('finale_title')}</h2>
+          <p>{t('finale_text')}</p>
+          <Link to="/about" className="btn btn-gold">{t('about')}</Link>
+        </motion.div>
       </section>
-
-      <section
-        className="finale-moss"
-        style={{ backgroundImage: `url(${assetUrl('backgrounds/hero/forest-moss-finale.jpg')})` }}
-      >
-        <div className="finale-shade" />
-        <div className="container finale-inner">
-          <div className="finale-box">
-            <span className="kicker">{t.finale_k}</span>
-            <h2>{t.finale_t}</h2>
-            <p>{t.finale_d}</p>
-            <div className="finale-stat">
-              <TreePine size={22} />
-              <strong>{trees.length}</strong>
-              <span>GPS-certified trees planted</span>
-            </div>
-            <Link to="/trees" className="btn-gold lg">{t.finale_btn}</Link>
-          </div>
-        </div>
-      </section>
-    </div>
+    </>
   );
 }
