@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { supabase, store } from '../lib/supabase.js';
+import { supabase, store, getAdminToken } from '../lib/supabase.js';
 import { COLLECTIONS, PRODUCTS, HOTSPOTS, HERO_VIDEOS, PROMOS } from '../data/seedCatalog.js';
 import { ALLOYS, priceFor, cartTotals } from '../lib/rates.js';
 import { notifyOrder } from '../lib/telegram.js';
@@ -22,6 +22,7 @@ const EMPTY_CONTACT = { phone: '', telegram: '' };
 export function StoreProvider({ children }) {
   const { rates, currency } = useCurrency();
   const { user, isAdmin } = useAuth();
+  const [adminSession, setAdminSession] = useState(() => !!getAdminToken());
   const [data, setData] = useState(() => (supabase ? SEED : { ...SEED, ...store.get('db2', {}) }));
   const [contact, setContact] = useState(() => (supabase ? EMPTY_CONTACT : store.get('admin_contact', EMPTY_CONTACT)));
   const [dbStatus, setDbStatus] = useState(() => (supabase ? 'connecting' : 'demo'));
@@ -32,8 +33,25 @@ export function StoreProvider({ children }) {
   useEffect(() => { store.set('cart', cart); }, [cart]);
   useEffect(() => { store.set('favorites', favorites); }, [favorites]);
 
+  useEffect(() => {
+    const onAdminAuth = (e) => setAdminSession(!!e.detail);
+    window.addEventListener('medlay:admin-auth', onAdminAuth);
+    return () => window.removeEventListener('medlay:admin-auth', onAdminAuth);
+  }, []);
+
   const load = useCallback(async (table) => {
     if (!supabase) return false;
+    if (table === 'promo_codes') {
+      const token = getAdminToken();
+      if (token) {
+        const { data: rows, error } = await supabase.rpc('admin_list', { p_token: token, p_table: 'promo_codes' });
+        if (!error && Array.isArray(rows)) {
+          setData((d) => ({ ...d, promo_codes: rows }));
+          return true;
+        }
+      }
+      if (!isAdmin) return false;
+    }
     const { data: rows, error } = await supabase.from(table).select('*');
     if (error) {
       if (table !== 'promo_codes') {
@@ -47,7 +65,7 @@ export function StoreProvider({ children }) {
       setData((d) => ({ ...d, [table]: rows }));
     }
     return true;
-  }, []);
+  }, [isAdmin]);
 
   const loadContact = useCallback(async () => {
     if (!supabase) return;
@@ -77,7 +95,7 @@ export function StoreProvider({ children }) {
     }
   }, [load, loadContact]);
 
-  // Public catalog + realtime sync (does NOT re-subscribe on auth changes)
+  // Public catalog + realtime sync for EVERY visitor
   useEffect(() => {
     if (!supabase) return undefined;
     refreshCatalog();
@@ -90,16 +108,16 @@ export function StoreProvider({ children }) {
     return () => { supabase.removeChannel(ch); };
   }, [load, loadContact, refreshCatalog]);
 
-  // Admin-only promo_codes fetch + realtime (avoids 401 noise for regular visitors)
+  // Load promo_codes whenever admin token or Supabase admin role is active
   useEffect(() => {
-    if (!supabase || !isAdmin) return undefined;
+    if (!supabase || (!isAdmin && !adminSession)) return undefined;
     load('promo_codes');
     const ch = supabase
       .channel('catalog-admin')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'promo_codes' }, () => load('promo_codes'))
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [isAdmin, load]);
+  }, [isAdmin, adminSession, load]);
 
   // Слияние гостевого избранного с аккаунтом
   useEffect(() => {
@@ -117,7 +135,6 @@ export function StoreProvider({ children }) {
     })();
   }, [user]);
 
-  // После выхода личное избранное не остаётся следующему посетителю этого браузера
   useEffect(() => {
     if (!supabase) return undefined;
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
@@ -213,10 +230,20 @@ export function StoreProvider({ children }) {
   const saveContact = async (next) => {
     const clean = { phone: (next.phone || '').trim(), telegram: (next.telegram || '').trim() };
     if (supabase) {
-      const { error } = await supabase
-        .from('site_settings')
-        .upsert({ key: 'contact', value: clean, updated_at: new Date().toISOString() });
-      if (error) throw error;
+      const token = getAdminToken();
+      if (token) {
+        const { error } = await supabase.rpc('admin_upsert', {
+          p_token: token,
+          p_table: 'site_settings',
+          p_row: { key: 'contact', value: clean },
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('site_settings')
+          .upsert({ key: 'contact', value: clean, updated_at: new Date().toISOString() });
+        if (error) throw error;
+      }
     } else {
       store.set('admin_contact', clean);
     }
@@ -228,19 +255,41 @@ export function StoreProvider({ children }) {
     store.set('db2', { ...store.get('db2', {}), [table]: rows });
     return { ...d, [table]: rows };
   });
+
   const saveRow = async (table, row) => {
     if (supabase) {
-      const { error } = await supabase.from(table).upsert(row);
-      if (error) throw error;
+      const token = getAdminToken();
+      if (token) {
+        const { error } = await supabase.rpc('admin_upsert', {
+          p_token: token,
+          p_table: table,
+          p_row: row,
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from(table).upsert(row);
+        if (error) throw error;
+      }
       await load(table);
     } else {
       persistDemo(table, (rows) => (rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]));
     }
   };
+
   const removeRow = async (table, id) => {
     if (supabase) {
-      const { error } = await supabase.from(table).delete().eq('id', id);
-      if (error) throw error;
+      const token = getAdminToken();
+      if (token) {
+        const { error } = await supabase.rpc('admin_delete', {
+          p_token: token,
+          p_table: table,
+          p_id: String(id),
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from(table).delete().eq('id', id);
+        if (error) throw error;
+      }
       setData((d) => ({ ...d, [table]: d[table].filter((r) => r.id !== id) }));
     } else {
       persistDemo(table, (rows) => rows.filter((r) => r.id !== id));

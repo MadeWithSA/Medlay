@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Eye, EyeOff, LayoutDashboard, Gem, Film, Map, TrendingUp,
   ShoppingBag, Tag, LogOut, ShieldCheck, Lock, ExternalLink,
-  Database, CheckCircle2, AlertTriangle, RefreshCw,
+  Database, CheckCircle2, RefreshCw,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext.jsx';
-import { supabase, supabaseConfigError } from '../lib/supabase.js';
+import {
+  supabase, supabaseConfigError, adminLogin, adminVerify, adminLogout, getAdminToken,
+} from '../lib/supabase.js';
 import { useStore } from '../context/StoreContext.jsx';
-import { useUI } from '../context/ToastContext.jsx';
 import Dashboard from '../components/admin/Dashboard.jsx';
 import ProductsAdmin from '../components/admin/ProductsAdmin.jsx';
 import VideosAdmin from '../components/admin/VideosAdmin.jsx';
@@ -27,143 +27,51 @@ const TABS = [
   ['Промокоды и заявки', Tag, PromosAdmin],
 ];
 
-const ADMIN_LOGIN = 'salom';
-const ADMIN_PASS = '0000';
-const SESSION_KEY = 'medlay.admin_session';
-
-function readSession() {
-  try { return sessionStorage.getItem(SESSION_KEY) === '1'; } catch { return false; }
-}
-function writeSession(on) {
-  try {
-    if (on) sessionStorage.setItem(SESSION_KEY, '1');
-    else sessionStorage.removeItem(SESSION_KEY);
-  } catch { /* приватный режим */ }
-}
-
-function SupabaseAdminAuth() {
-  const { user, isAdmin, loading, profileError, signIn, signUp, signOut, refreshProfile } = useAuth();
-  const { toast } = useUI();
-  const [mode, setMode] = useState('in');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [info, setInfo] = useState('');
-
-  if (!supabase || isAdmin) return null;
-
-  if (user && loading) {
-    return (
-      <div className="glass admin-db-card">
-        <p className="muted" style={{ margin: 0 }}>Проверка прав администратора в Supabase…</p>
-      </div>
-    );
-  }
-
-  if (user && !isAdmin) {
-    const sql = `update public.profiles set role = 'admin' where id = (select id from auth.users where email = '${user.email}');`;
-    const copySql = async () => {
-      try {
-        await navigator.clipboard.writeText(sql);
-        toast('SQL скопирован');
-      } catch {
-        toast('Не удалось скопировать');
-      }
-    };
-    return (
-      <div className="glass admin-db-card">
-        <div className="row between" style={{ marginBottom: 8 }}>
-          <b className="row" style={{ gap: 8 }}><AlertTriangle size={17} style={{ color: '#d49844' }} /> Нужна роль admin для {user.email}</b>
-          <div className="row">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={refreshProfile}>
-              <RefreshCw size={13} /> Проверить снова
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>Выйти из Supabase</button>
-          </div>
-        </div>
-        {profileError && <p className="note error-note">{profileError}</p>}
-        <p className="muted small" style={{ margin: '0 0 8px' }}>
-          Выполните эту команду один раз в <b>Supabase → SQL Editor</b>, затем нажмите «Проверить снова»:
-        </p>
-        <div className="admin-sql-row">
-          <code>{sql}</code>
-          <button type="button" className="btn btn-gold btn-sm" onClick={copySql}>Копировать SQL</button>
-        </div>
-      </div>
-    );
-  }
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr('');
-    setInfo('');
-    try {
-      if (mode === 'in') {
-        await signIn(email, password);
-        toast('Вход в Supabase выполнен');
-      } else {
-        const needsEmail = await signUp(email, password, fullName);
-        if (needsEmail) {
-          setInfo('Проверьте почту и подтвердите регистрацию, затем войдите здесь.');
-        } else {
-          toast('Аккаунт создан');
-        }
-      }
-    } catch (error) {
-      setErr(error?.message || 'Ошибка авторизации');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="glass admin-db-card">
-      <div className="row between" style={{ marginBottom: 10 }}>
-        <b className="row" style={{ gap: 8 }}>
-          <AlertTriangle size={17} style={{ color: '#d49844' }} />
-          Войдите в Supabase, чтобы сохранять изменения для всех
-        </b>
-        <div className="admin-inline-tabs">
-          <button type="button" className={mode === 'in' ? 'on' : ''} onClick={() => { setMode('in'); setErr(''); setInfo(''); }}>Вход</button>
-          <button type="button" className={mode === 'up' ? 'on' : ''} onClick={() => { setMode('up'); setErr(''); setInfo(''); }}>Регистрация</button>
-        </div>
-      </div>
-      <form className="admin-db-form" onSubmit={submit}>
-        {mode === 'up' && (
-          <input type="text" placeholder="Имя" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
-        )}
-        <input type="email" placeholder="Email аккаунта Supabase" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-        <input type="password" placeholder="Пароль (мин. 6 символов)" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />
-        <button type="submit" className="btn btn-gold btn-sm" disabled={busy}>
-          {busy ? 'Подождите…' : mode === 'in' ? 'Войти в Supabase' : 'Создать аккаунт'}
-        </button>
-      </form>
-      {err && <p className="note error-note" style={{ margin: '10px 0 0' }}>{err}</p>}
-      {info && <p className="note" style={{ margin: '10px 0 0' }}>{info}</p>}
-    </div>
-  );
-}
-
 function Gate({ children }) {
-  const { user, isAdmin } = useAuth();
-  const [ok, setOk] = useState(readSession);
+  const [checking, setChecking] = useState(() => !!getAdminToken());
+  const [ok, setOk] = useState(false);
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    let active = true;
+    if (!getAdminToken()) {
+      setChecking(false);
+      return undefined;
+    }
+    adminVerify().then((valid) => {
+      if (!active) return;
+      setOk(valid);
+      setChecking(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  if (checking) {
+    return (
+      <section className="section admin-gate-wrap">
+        <div className="admin-gate glass">
+          <p className="muted" style={{ margin: 0 }}>Проверка сессии…</p>
+        </div>
+      </section>
+    );
+  }
+
   if (!ok) {
-    const submit = (e) => {
+    const submit = async (e) => {
       e.preventDefault();
-      if (login.trim().toLowerCase() === ADMIN_LOGIN && password === ADMIN_PASS) {
-        writeSession(true);
-        setError('');
+      setBusy(true);
+      setError('');
+      try {
+        await adminLogin(login, password);
         setOk(true);
-      } else {
-        setError('Неверный логин или пароль');
+      } catch (err) {
+        setError(err?.message || 'Неверный логин или пароль');
+      } finally {
+        setBusy(false);
       }
     };
     return (
@@ -171,7 +79,7 @@ function Gate({ children }) {
         <form className="admin-gate glass" onSubmit={submit}>
           <div className="admin-gate-badge"><Lock size={24} /></div>
           <h1>MEDLAY Admin</h1>
-          <p className="muted center">Введите логин и пароль для доступа к панели управления</p>
+          <p className="muted center">Введите логин и пароль для управления магазином</p>
           <div className="form">
             <label>
               Логин
@@ -209,7 +117,9 @@ function Gate({ children }) {
               </div>
             </label>
             {error && <p className="note error-note">{error}</p>}
-            <button type="submit" className="btn btn-gold">Войти в панель</button>
+            <button type="submit" className="btn btn-gold" disabled={busy}>
+              {busy ? 'Вход…' : 'Войти в панель'}
+            </button>
           </div>
           <Link to="/" className="muted small center" style={{ display: 'block', marginTop: 14 }}>← Вернуться на сайт</Link>
         </form>
@@ -218,10 +128,8 @@ function Gate({ children }) {
   }
 
   return children({
-    user,
-    isAdmin,
-    logout: () => {
-      writeSession(false);
+    logout: async () => {
+      await adminLogout();
       setOk(false);
       setLogin('');
       setPassword('');
@@ -240,11 +148,11 @@ export default function AdminPage() {
       ? { cls: 'err', text: `Ошибка Supabase: ${dbError}` }
       : dbStatus === 'connecting'
         ? { cls: 'warn', text: 'Подключение к Supabase…' }
-        : { cls: 'ok', text: 'Supabase подключён' };
+        : { cls: 'ok', text: 'Supabase · изменения видны всем' };
 
   return (
     <Gate>
-      {({ isAdmin, logout }) => (
+      {({ logout }) => (
         <section className="section admin-shell">
           <aside className="admin-sidebar glass" aria-label="Навигация админ-панели">
             <div className="admin-side-head">
@@ -304,14 +212,6 @@ export default function AdminPage() {
                 )}
               </div>
             </header>
-
-            {supabase && isAdmin && (
-              <p className="muted small" style={{ margin: '0 0 14px' }}>
-                ✓ Вы авторизованы как администратор Supabase — все изменения сохраняются в базу и сразу видны всем посетителям.
-              </p>
-            )}
-
-            <SupabaseAdminAuth />
 
             {!supabase && (
               <p className="note" style={{ marginBottom: 18 }}>

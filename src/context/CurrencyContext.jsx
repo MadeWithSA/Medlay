@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { supabase, store } from '../lib/supabase.js';
+import { supabase, store, getAdminToken } from '../lib/supabase.js';
 import { DEFAULT_RATES, formatMoney } from '../lib/rates.js';
 
 const Ctx = createContext(null);
@@ -28,9 +28,15 @@ export function CurrencyProvider({ children }) {
 
   const saveRates = async (next) => {
     if (supabase) {
-      const rows = Object.entries(next).map(([code, value]) => ({ code, value, updated_at: new Date().toISOString() }));
-      const { error } = await supabase.from('metal_rates').upsert(rows);
-      if (error) throw error;
+      const token = getAdminToken();
+      if (token) {
+        const { error } = await supabase.rpc('admin_save_rates', { p_token: token, p_rates: next });
+        if (error) throw error;
+      } else {
+        const rows = Object.entries(next).map(([code, value]) => ({ code, value, updated_at: new Date().toISOString() }));
+        const { error } = await supabase.from('metal_rates').upsert(rows);
+        if (error) throw error;
+      }
     } else store.set('rates', next);
     setRates(next);
   };

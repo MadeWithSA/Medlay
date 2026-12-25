@@ -269,6 +269,196 @@ begin
   end loop;
 end $$;
 
+-- ───── Админ-доступ (salom / 0000, bcrypt + сессионные токены) ─────
+create schema if not exists medlay_admin;
+revoke all on schema medlay_admin from public, anon, authenticated;
+
+create table if not exists medlay_admin.credentials (
+  username text primary key,
+  password_hash text not null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists medlay_admin.sessions (
+  token text primary key,
+  username text not null references medlay_admin.credentials(username) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+revoke all on all tables in schema medlay_admin from public, anon, authenticated;
+
+insert into medlay_admin.credentials (username, password_hash)
+values ('salom', extensions.crypt('0000', extensions.gen_salt('bf')))
+on conflict (username) do nothing;
+
+create or replace function medlay_admin.require_session(p_token text)
+returns text language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare v_user text;
+begin
+  delete from medlay_admin.sessions where expires_at <= now();
+  if p_token is null or length(p_token) < 32 then raise exception 'unauthorized'; end if;
+  select username into v_user from medlay_admin.sessions where token = p_token and expires_at > now();
+  if v_user is null then raise exception 'unauthorized'; end if;
+  return v_user;
+end $$;
+revoke all on function medlay_admin.require_session(text) from public, anon, authenticated;
+
+create or replace function public.admin_login(p_login text, p_password text)
+returns jsonb language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare v_cred medlay_admin.credentials%rowtype; v_token text; v_exp timestamptz := now() + interval '7 days';
+begin
+  delete from medlay_admin.sessions where expires_at <= now();
+  select * into v_cred from medlay_admin.credentials where username = lower(trim(coalesce(p_login, '')));
+  if not found or extensions.crypt(coalesce(p_password, ''), v_cred.password_hash) <> v_cred.password_hash then
+    raise exception 'invalid_credentials';
+  end if;
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+  insert into medlay_admin.sessions (token, username, expires_at) values (v_token, v_cred.username, v_exp);
+  return jsonb_build_object('token', v_token, 'username', v_cred.username, 'expires_at', v_exp);
+end $$;
+
+create or replace function public.admin_verify(p_token text)
+returns boolean language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+begin
+  perform medlay_admin.require_session(p_token);
+  return true;
+exception when others then return false;
+end $$;
+
+create or replace function public.admin_logout(p_token text)
+returns void language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+begin delete from medlay_admin.sessions where token = p_token; end $$;
+
+create or replace function public.admin_list(p_token text, p_table text)
+returns jsonb language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare v_res jsonb;
+begin
+  perform medlay_admin.require_session(p_token);
+  case p_table
+    when 'orders' then
+      select coalesce(jsonb_agg(to_jsonb(o) || jsonb_build_object('order_items',
+        coalesce((select jsonb_agg(to_jsonb(oi) order by oi.id) from public.order_items oi where oi.order_id = o.id), '[]'::jsonb))
+        order by o.created_at desc), '[]'::jsonb) into v_res from public.orders o;
+    when 'tree_certificates' then
+      select coalesce(jsonb_agg(to_jsonb(t) order by t.created_at desc), '[]'::jsonb) into v_res from public.tree_certificates t;
+    when 'concierge_inquiries' then
+      select coalesce(jsonb_agg(to_jsonb(c) order by c.created_at desc), '[]'::jsonb) into v_res from public.concierge_inquiries c;
+    when 'promo_codes' then
+      select coalesce(jsonb_agg(to_jsonb(p) order by p.code), '[]'::jsonb) into v_res from public.promo_codes p;
+    else raise exception 'invalid_table';
+  end case;
+  return v_res;
+end $$;
+
+create or replace function public.admin_upsert(p_token text, p_table text, p_row jsonb)
+returns jsonb language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare v_res jsonb;
+begin
+  perform medlay_admin.require_session(p_token);
+  case p_table
+    when 'collections' then
+      insert into public.collections (id, slug, name, sort, bg, panorama, tagline_ru, tagline_uz, tagline_en)
+      select r.id, r.slug, r.name, coalesce(r.sort, 0), r.bg, r.panorama, r.tagline_ru, r.tagline_uz, r.tagline_en
+      from jsonb_populate_record(null::public.collections, p_row) r
+      on conflict (id) do update set slug = excluded.slug, name = excluded.name, sort = excluded.sort,
+        bg = excluded.bg, panorama = excluded.panorama, tagline_ru = excluded.tagline_ru, tagline_uz = excluded.tagline_uz, tagline_en = excluded.tagline_en
+      returning to_jsonb(collections.*) into v_res;
+    when 'products' then
+      insert into public.products (id, slug, collection, line, type, name_ru, name_uz, name_en, desc_ru, desc_uz, desc_en,
+        image, alloy, weight_g, base_price_usd, old_price_usd, stones, carat, clarity, color, cut, cert_no, is_bestseller, in_stock, related_ids, sort)
+      select r.id, r.slug, r.collection, r.line, r.type, r.name_ru, r.name_uz, r.name_en, r.desc_ru, r.desc_uz, r.desc_en,
+        r.image, r.alloy, r.weight_g, r.base_price_usd, coalesce(r.old_price_usd, 0), coalesce(r.stones, '{}'), coalesce(r.carat, 0),
+        r.clarity, r.color, r.cut, r.cert_no, coalesce(r.is_bestseller, false), coalesce(r.in_stock, true), coalesce(r.related_ids, '{}'), coalesce(r.sort, 0)
+      from jsonb_populate_record(null::public.products, p_row) r
+      on conflict (id) do update set slug = excluded.slug, collection = excluded.collection, line = excluded.line, type = excluded.type,
+        name_ru = excluded.name_ru, name_uz = excluded.name_uz, name_en = excluded.name_en, desc_ru = excluded.desc_ru, desc_uz = excluded.desc_uz, desc_en = excluded.desc_en,
+        image = excluded.image, alloy = excluded.alloy, weight_g = excluded.weight_g, base_price_usd = excluded.base_price_usd, old_price_usd = excluded.old_price_usd,
+        stones = excluded.stones, carat = excluded.carat, clarity = excluded.clarity, color = excluded.color, cut = excluded.cut, cert_no = excluded.cert_no,
+        is_bestseller = excluded.is_bestseller, in_stock = excluded.in_stock, related_ids = excluded.related_ids, sort = excluded.sort
+      returning to_jsonb(products.*) into v_res;
+    when 'hero_videos' then
+      insert into public.hero_videos (id, sort, active, src, poster, world, link, title_ru, title_uz, title_en, subtitle_ru, subtitle_uz, subtitle_en)
+      select r.id, coalesce(r.sort, 0), coalesce(r.active, true), coalesce(r.src, ''), r.poster, coalesce(r.world, 'botanical'), r.link,
+        r.title_ru, r.title_uz, r.title_en, r.subtitle_ru, r.subtitle_uz, r.subtitle_en
+      from jsonb_populate_record(null::public.hero_videos, p_row) r
+      on conflict (id) do update set sort = excluded.sort, active = excluded.active, src = excluded.src, poster = excluded.poster, world = excluded.world, link = excluded.link,
+        title_ru = excluded.title_ru, title_uz = excluded.title_uz, title_en = excluded.title_en, subtitle_ru = excluded.subtitle_ru, subtitle_uz = excluded.subtitle_uz, subtitle_en = excluded.subtitle_en
+      returning to_jsonb(hero_videos.*) into v_res;
+    when 'panorama_hotspots' then
+      insert into public.panorama_hotspots (id, panorama, product_id, x, y, size)
+      select r.id, r.panorama, r.product_id, r.x, r.y, coalesce(r.size, 25)
+      from jsonb_populate_record(null::public.panorama_hotspots, p_row) r
+      on conflict (id) do update set panorama = excluded.panorama, product_id = excluded.product_id, x = excluded.x, y = excluded.y, size = excluded.size
+      returning to_jsonb(panorama_hotspots.*) into v_res;
+    when 'promo_codes' then
+      insert into public.promo_codes (id, code, percent, active)
+      select r.id, upper(trim(r.code)), r.percent, coalesce(r.active, true)
+      from jsonb_populate_record(null::public.promo_codes, p_row) r
+      on conflict (id) do update set code = excluded.code, percent = excluded.percent, active = excluded.active
+      returning to_jsonb(promo_codes.*) into v_res;
+    when 'site_settings' then
+      insert into public.site_settings (key, value, updated_at)
+      values (p_row->>'key', coalesce(p_row->'value', '{}'::jsonb), now())
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+      returning to_jsonb(site_settings.*) into v_res;
+    else raise exception 'invalid_table';
+  end case;
+  return v_res;
+end $$;
+
+create or replace function public.admin_delete(p_token text, p_table text, p_id text)
+returns void language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+begin
+  perform medlay_admin.require_session(p_token);
+  case p_table
+    when 'collections' then delete from public.collections where id = p_id;
+    when 'products' then delete from public.products where id = p_id;
+    when 'hero_videos' then delete from public.hero_videos where id = p_id;
+    when 'panorama_hotspots' then delete from public.panorama_hotspots where id = p_id;
+    when 'promo_codes' then delete from public.promo_codes where id = p_id;
+    else raise exception 'invalid_table';
+  end case;
+end $$;
+
+create or replace function public.admin_update_record(p_token text, p_table text, p_id text, p_patch jsonb)
+returns jsonb language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare v_res jsonb;
+begin
+  perform medlay_admin.require_session(p_token);
+  case p_table
+    when 'orders' then
+      update public.orders set status = coalesce(p_patch->>'status', status) where id = p_id::uuid returning to_jsonb(orders.*) into v_res;
+    when 'tree_certificates' then
+      update public.tree_certificates set
+        species = case when p_patch ? 'species' then p_patch->>'species' else species end,
+        lat = case when p_patch ? 'lat' then (p_patch->>'lat')::numeric else lat end,
+        lng = case when p_patch ? 'lng' then (p_patch->>'lng')::numeric else lng end,
+        status = coalesce(p_patch->>'status', status)
+      where id = p_id::uuid returning to_jsonb(tree_certificates.*) into v_res;
+    when 'concierge_inquiries' then
+      update public.concierge_inquiries set status = coalesce(p_patch->>'status', status) where id = p_id::uuid returning to_jsonb(concierge_inquiries.*) into v_res;
+    else raise exception 'invalid_table';
+  end case;
+  return v_res;
+end $$;
+
+create or replace function public.admin_save_rates(p_token text, p_rates jsonb)
+returns jsonb language plpgsql security definer set search_path = public, extensions, medlay_admin as $$
+declare k text; v numeric;
+begin
+  perform medlay_admin.require_session(p_token);
+  for k, v in select key, value::text::numeric from jsonb_each(p_rates) loop
+    if k in ('UZS','AED','585','750','916','999','pt950') and v > 0 then
+      insert into public.metal_rates (code, value, updated_at) values (k, v, now())
+      on conflict (code) do update set value = excluded.value, updated_at = now();
+    end if;
+  end loop;
+  return (select jsonb_object_agg(code, value) from public.metal_rates);
+end $$;
+
+grant execute on function public.admin_login(text, text), public.admin_verify(text), public.admin_logout(text),
+  public.admin_list(text, text), public.admin_upsert(text, text, jsonb), public.admin_delete(text, text, text),
+  public.admin_update_record(text, text, text, jsonb), public.admin_save_rates(text, jsonb) to anon, authenticated;
+
 -- ───── SEED (генерируется: node scripts/gen-sql-seed.mjs) ─────
 insert into public.collections (slug, name, sort, bg, tagline_ru, tagline_uz, tagline_en, id, panorama) values
   ('botanical', 'Botanical', 1, '/assets/backgrounds/panoramas/botanical-world.jpg', 'Сады, птицы и медовые соты', 'Bog‘lar, qushlar va asal mumi', 'Gardens, birds and honeycomb', 'botanical', null),
