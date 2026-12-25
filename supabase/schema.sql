@@ -93,6 +93,12 @@ create table if not exists public.concierge_inquiries (
   product_id text, status text not null default 'new', created_at timestamptz not null default now()
 );
 
+create table if not exists public.site_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
 -- ───── Роли ─────
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -127,14 +133,14 @@ revoke execute on function public.protect_role() from public, anon, authenticate
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['profiles','collections','products','hero_videos','panorama_hotspots','metal_rates','promo_codes','orders','order_items','favorites','tree_certificates','concierge_inquiries'] loop
+  foreach t in array array['profiles','collections','products','hero_videos','panorama_hotspots','metal_rates','promo_codes','orders','order_items','favorites','tree_certificates','concierge_inquiries','site_settings'] loop
     execute format('alter table public.%I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on public.%I', p.policyname, t);
     end loop;
     execute format('create policy admin_all on public.%I for all using (public.is_admin()) with check (public.is_admin())', t);
   end loop;
-  foreach t in array array['collections','products','panorama_hotspots','metal_rates'] loop
+  foreach t in array array['collections','products','panorama_hotspots','metal_rates','site_settings'] loop
     execute format('create policy public_read on public.%I for select using (true)', t);
   end loop;
 end $$;
@@ -152,11 +158,11 @@ create policy own_read on public.concierge_inquiries for select using (user_id =
 
 -- Explicit Data API grants (RLS still enforces row-level access)
 grant usage on schema public to anon, authenticated;
-grant select on public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates to anon, authenticated;
+grant select on public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates, public.site_settings to anon, authenticated;
 grant insert on public.concierge_inquiries to anon, authenticated;
 grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.favorites to authenticated;
-grant select, insert, update, delete on public.orders, public.order_items, public.tree_certificates, public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates, public.promo_codes to authenticated;
+grant select, insert, update, delete on public.orders, public.order_items, public.tree_certificates, public.collections, public.products, public.hero_videos, public.panorama_hotspots, public.metal_rates, public.promo_codes, public.site_settings to authenticated;
 grant select, update, delete on public.concierge_inquiries to authenticated;
 
 -- ───── Функции ─────
@@ -256,7 +262,7 @@ create policy medlay_admin_delete on storage.objects for delete using (bucket_id
 do $$
 declare t text;
 begin
-  foreach t in array array['collections','products','hero_videos','panorama_hotspots','metal_rates','promo_codes','orders'] loop
+  foreach t in array array['collections','products','hero_videos','panorama_hotspots','metal_rates','promo_codes','orders','site_settings'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
@@ -383,4 +389,8 @@ on conflict do nothing;
 
 insert into public.promo_codes (id, code, percent, active) values
   ('MEDLAY10', 'MEDLAY10', 10, true)
+on conflict do nothing;
+
+insert into public.site_settings (key, value) values
+  ('contact', '{"phone":"","telegram":""}'::jsonb)
 on conflict do nothing;

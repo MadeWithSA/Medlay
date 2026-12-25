@@ -1,20 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Phone, Send } from 'lucide-react';
 import useRecords from './useRecords.js';
 import { useStore } from '../../context/StoreContext.jsx';
 import { useUI } from '../../context/ToastContext.jsx';
-import { store } from '../../lib/supabase.js';
-
-export function getAdminContact() {
-  return store.get('admin_contact', { phone: '', telegram: '' });
-}
 
 export default function Dashboard() {
   const { rows: orders, error } = useRecords('orders');
   const { rows: certs } = useRecords('tree_certificates');
-  const { byId, collections } = useStore();
+  const { byId, collections, contact, saveContact } = useStore();
   const { toast } = useUI();
-  const [contact, setContact] = useState(getAdminContact);
+  const [form, setForm] = useState(contact);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setForm(contact);
+  }, [contact]);
 
   const paid = orders.filter((o) => o.status !== 'cancelled');
   const revenue = paid.reduce((s, o) => s + Number(o.total_usd || 0), 0);
@@ -35,17 +35,22 @@ export default function Dashboard() {
     ['Деревья (посажено / ожидают)', `${certs.filter((c) => c.status === 'planted').length} / ${certs.filter((c) => c.status === 'pending').length}`],
   ];
 
-  const saveContact = (e) => {
+  const onSaveContact = async (e) => {
     e.preventDefault();
-    const clean = { phone: contact.phone.trim(), telegram: contact.telegram.trim() };
-    store.set('admin_contact', clean);
-    window.dispatchEvent(new CustomEvent('medlay:contact', { detail: clean }));
-    toast('Контакты администратора сохранены');
+    setBusy(true);
+    try {
+      await saveContact(form);
+      toast('Контакты администратора сохранены');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
-      {error && <p className="note">{error}</p>}
+      {error && <p className="note error-note">{error}</p>}
       <div className="kpis">{kpi.map(([k, v]) => <div key={k} className="kpi"><small>{k}</small><b className="num">{v}</b></div>)}</div>
 
       <div className="admin-split">
@@ -60,16 +65,16 @@ export default function Dashboard() {
           ))}
         </div>
 
-        <form className="glass admin-card form" onSubmit={saveContact}>
+        <form className="glass admin-card form" onSubmit={onSaveContact}>
           <h3>Контакты и номер администратора</h3>
-          <p className="muted small" style={{ margin: 0 }}>Отображаются в подвале сайта и для связи с клиентами.</p>
+          <p className="muted small" style={{ margin: 0 }}>Отображаются в подвале сайта и синхронизируются через Supabase.</p>
           <label>
             <span className="row" style={{ gap: 6 }}><Phone size={13} /> Номер телефона</span>
             <input
               type="tel"
               placeholder="+998 90 123 45 67"
-              value={contact.phone}
-              onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))}
+              value={form.phone}
+              onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))}
             />
           </label>
           <label>
@@ -77,11 +82,13 @@ export default function Dashboard() {
             <input
               type="text"
               placeholder="@medlay_jewelry"
-              value={contact.telegram}
-              onChange={(e) => setContact((c) => ({ ...c, telegram: e.target.value }))}
+              value={form.telegram}
+              onChange={(e) => setForm((c) => ({ ...c, telegram: e.target.value }))}
             />
           </label>
-          <button type="submit" className="btn btn-gold btn-sm" style={{ alignSelf: 'flex-start' }}>Сохранить контакты</button>
+          <button type="submit" disabled={busy} className="btn btn-gold btn-sm" style={{ alignSelf: 'flex-start' }}>
+            {busy ? 'Сохранение…' : 'Сохранить контакты'}
+          </button>
         </form>
       </div>
     </>

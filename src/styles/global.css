@@ -359,6 +359,20 @@ body:has(.world-page) .switcher-opt-badge { background: rgba(255, 255, 255, .08)
 .admin-card { padding: 22px; }
 .admin-card h3 { font-size: 1.3rem; margin-bottom: 12px; }
 .muted-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: .72rem; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.db-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: .76rem; font-weight: 600; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); }
+.db-badge.ok { color: #1b7f56; border-color: rgba(27, 127, 86, .35); background: rgba(27, 127, 86, .1); }
+.db-badge.warn { color: #9a6b1b; border-color: rgba(212, 152, 68, .4); background: rgba(212, 152, 68, .12); }
+.db-badge.err { color: #c0392b; border-color: rgba(192, 57, 43, .4); background: rgba(192, 57, 43, .1); }
+[data-theme='dark'] .db-badge.ok { color: #52d39c; }
+[data-theme='dark'] .db-badge.warn { color: #f0c06c; }
+[data-theme='dark'] .db-badge.err { color: #ff8a80; }
+.admin-db-card { padding: 16px 20px; margin-bottom: 18px; border-radius: 18px; border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.admin-db-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: center; }
+.admin-inline-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); }
+.admin-inline-tabs button { padding: 4px 12px; border-radius: 999px; font-size: .76rem; font-weight: 600; color: var(--muted); }
+.admin-inline-tabs button.on { background: var(--accent); color: #121216; }
+.admin-sql-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.admin-sql-row code { flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: .78rem; overflow-x: auto; white-space: nowrap; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
 .kpi small { color: var(--muted); display: block; margin-bottom: 4px; }

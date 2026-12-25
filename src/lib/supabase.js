@@ -1,10 +1,35 @@
 import { createClient } from '@supabase/supabase-js';
 import manifest from '../data/assetManifest.json';
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const rawKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
-export const supabase = url && key ? createClient(url, key) : null;
+let client = null;
+let configError = '';
+
+if (rawUrl && rawKey) {
+  try {
+    // Validate URL before creating client so a bad env var never crashes the app
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('VITE_SUPABASE_URL must start with https:// or http://');
+    }
+    client = createClient(rawUrl, rawKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  } catch (err) {
+    configError = err?.message || 'Invalid Supabase configuration';
+    console.warn('Supabase init error:', configError);
+  }
+}
+
+export const supabase = client;
+export const supabaseUrl = rawUrl;
+export const supabaseConfigError = configError;
 export const isDemo = !supabase;
 
 export const PLACEHOLDER = '/assets/placeholder.svg';
@@ -41,7 +66,7 @@ export async function uploadFile(bucket, file) {
     });
   }
   const path = `${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`;
-  const { error } = await supabase.storage.from(bucket).upload(path, file);
+  const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true });
   if (error) throw error;
   return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }

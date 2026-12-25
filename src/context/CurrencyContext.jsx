@@ -14,7 +14,11 @@ export function CurrencyProvider({ children }) {
   useEffect(() => {
     if (!supabase) return undefined;
     const load = async () => {
-      const { data } = await supabase.from('metal_rates').select('code,value');
+      const { data, error } = await supabase.from('metal_rates').select('code,value');
+      if (error) {
+        console.warn('Supabase load(metal_rates):', error.message);
+        return;
+      }
       if (data?.length) setRates((r) => ({ ...r, ...Object.fromEntries(data.map((x) => [x.code, Number(x.value)])) }));
     };
     load();

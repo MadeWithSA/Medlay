@@ -1,31 +1,21 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, Send, Shield } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { useUI } from '../context/ToastContext.jsx';
 import { useLang } from '../i18n/index.jsx';
-import { store } from '../lib/supabase.js';
 
 export default function Footer() {
-  const { collections } = useStore();
+  const { collections, contact } = useStore();
   const { open } = useUI();
   const { t } = useLang();
-  const [contact, setContact] = useState(() => store.get('admin_contact', { phone: '', telegram: '' }));
-
-  useEffect(() => {
-    const onUpdate = (e) => setContact(e.detail || store.get('admin_contact', { phone: '', telegram: '' }));
-    window.addEventListener('medlay:contact', onUpdate);
-    return () => window.removeEventListener('medlay:contact', onUpdate);
-  }, []);
-
-  const tgHandle = (contact.telegram || '').replace(/^@/, '');
+  const tgHandle = (contact?.telegram || '').replace(/^@/, '');
 
   return (
     <footer className="footer">
       <div>
         <div className="logo">MEDLAY</div>
         <p>{t('footer_text')}</p>
-        {(contact.phone || tgHandle) && (
+        {(contact?.phone || tgHandle) && (
           <div className="footer-contacts">
             {contact.phone && (
               <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className="footer-contact-link">

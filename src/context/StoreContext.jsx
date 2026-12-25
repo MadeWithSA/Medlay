@@ -9,13 +9,23 @@ import { useAuth } from './AuthContext.jsx';
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const SEED = { products: PRODUCTS, collections: COLLECTIONS, panorama_hotspots: HOTSPOTS, hero_videos: HERO_VIDEOS, promo_codes: PROMOS };
-const LIVE = ['collections', 'products', 'hero_videos', 'panorama_hotspots', 'promo_codes'];
+const PUBLIC_TABLES = ['collections', 'products', 'hero_videos', 'panorama_hotspots'];
+const SEED = {
+  products: PRODUCTS,
+  collections: COLLECTIONS,
+  panorama_hotspots: HOTSPOTS,
+  hero_videos: HERO_VIDEOS,
+  promo_codes: PROMOS,
+};
+const EMPTY_CONTACT = { phone: '', telegram: '' };
 
 export function StoreProvider({ children }) {
   const { rates, currency } = useCurrency();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [data, setData] = useState(() => (supabase ? SEED : { ...SEED, ...store.get('db2', {}) }));
+  const [contact, setContact] = useState(() => (supabase ? EMPTY_CONTACT : store.get('admin_contact', EMPTY_CONTACT)));
+  const [dbStatus, setDbStatus] = useState(() => (supabase ? 'connecting' : 'demo'));
+  const [dbError, setDbError] = useState('');
   const [cart, setCart] = useState(() => store.get('cart', []));
   const [favorites, setFavorites] = useState(() => store.get('favorites', []));
 
@@ -23,26 +33,85 @@ export function StoreProvider({ children }) {
   useEffect(() => { store.set('favorites', favorites); }, [favorites]);
 
   const load = useCallback(async (table) => {
+    if (!supabase) return false;
     const { data: rows, error } = await supabase.from(table).select('*');
-    // При ошибке или пустом каталоге остаются стартовые данные
-    if (!error && rows && (rows.length || table === 'promo_codes')) setData((d) => ({ ...d, [table]: rows }));
+    if (error) {
+      if (table !== 'promo_codes') {
+        console.warn(`Supabase load(${table}):`, error.message);
+        setDbError(error.message);
+        setDbStatus('error');
+      }
+      return false;
+    }
+    if (rows && (rows.length || table === 'promo_codes')) {
+      setData((d) => ({ ...d, [table]: rows }));
+    }
+    return true;
   }, []);
 
+  const loadContact = useCallback(async () => {
+    if (!supabase) return;
+    const { data: row, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'contact')
+      .maybeSingle();
+    if (!error && row?.value) {
+      setContact({
+        phone: row.value.phone || '',
+        telegram: row.value.telegram || '',
+      });
+    }
+  }, []);
+
+  const refreshCatalog = useCallback(async () => {
+    if (!supabase) return;
+    setDbStatus('connecting');
+    setDbError('');
+    const results = await Promise.all([
+      ...PUBLIC_TABLES.map((t) => load(t)),
+      loadContact(),
+    ]);
+    if (results.slice(0, PUBLIC_TABLES.length).every(Boolean)) {
+      setDbStatus('connected');
+    }
+  }, [load, loadContact]);
+
+  // Public catalog + realtime sync (does NOT re-subscribe on auth changes)
   useEffect(() => {
     if (!supabase) return undefined;
-    Object.keys(SEED).forEach(load);
-    const ch = supabase.channel('catalog');
-    LIVE.forEach((table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => load(table)));
+    refreshCatalog();
+    const ch = supabase.channel('catalog-public');
+    PUBLIC_TABLES.forEach((table) => {
+      ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => load(table));
+    });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, () => loadContact());
     ch.subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [load, user]);
+  }, [load, loadContact, refreshCatalog]);
+
+  // Admin-only promo_codes fetch + realtime (avoids 401 noise for regular visitors)
+  useEffect(() => {
+    if (!supabase || !isAdmin) return undefined;
+    load('promo_codes');
+    const ch = supabase
+      .channel('catalog-admin')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'promo_codes' }, () => load('promo_codes'))
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [isAdmin, load]);
 
   // Слияние гостевого избранного с аккаунтом
   useEffect(() => {
     if (!supabase || !user) return;
     (async () => {
       const local = store.get('favorites', []);
-      if (local.length) await supabase.from('favorites').upsert(local.map((product_id) => ({ user_id: user.id, product_id })), { ignoreDuplicates: true });
+      if (local.length) {
+        await supabase.from('favorites').upsert(
+          local.map((product_id) => ({ user_id: user.id, product_id })),
+          { ignoreDuplicates: true }
+        );
+      }
       const { data: rows } = await supabase.from('favorites').select('product_id').eq('user_id', user.id);
       if (rows) setFavorites(rows.map((r) => r.product_id));
     })();
@@ -51,7 +120,9 @@ export function StoreProvider({ children }) {
   // После выхода личное избранное не остаётся следующему посетителю этого браузера
   useEffect(() => {
     if (!supabase) return undefined;
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') setFavorites([]); });
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setFavorites([]);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -72,7 +143,8 @@ export function StoreProvider({ children }) {
   const removeFavorites = (ids) => {
     setFavorites((f) => f.filter((id) => !ids.includes(id)));
     if (supabase && user && ids.length) {
-      supabase.from('favorites').delete().eq('user_id', user.id).in('product_id', ids).then(({ error }) => error && console.warn(error.message));
+      supabase.from('favorites').delete().eq('user_id', user.id).in('product_id', ids)
+        .then(({ error }) => error && console.warn(error.message));
     }
   };
 
@@ -111,7 +183,6 @@ export function StoreProvider({ children }) {
     }));
     let order;
     if (supabase) {
-      // Сервер сам пересчитывает цены и скидки: сумме из браузера доверять нельзя
       const { data: res, error } = await supabase.rpc('place_order', {
         payload: { customer, items, promo: promo?.code || null, card, currency },
       });
@@ -125,7 +196,6 @@ export function StoreProvider({ children }) {
         id: number, number, customer, items, card, currency, status: 'new', total_usd: totals.total,
         fx_rate: currency === 'USD' ? 1 : rates[currency], created_at: new Date().toISOString(),
       };
-      // Одно дерево за каждое украшение в заказе
       const pieces = items.reduce((n, i) => n + i.qty, 0);
       const certs = Array.from({ length: pieces }, (_, i) => ({
         id: `${number}-${i}`, number: `MD-${String(stamp + i).slice(-4)}-UZ`, order_id: number, holder: customer.name,
@@ -140,8 +210,19 @@ export function StoreProvider({ children }) {
     return order;
   };
 
-  // Админские записи: Supabase или локальная демо-копия.
-  // Функциональное обновление, чтобы несколько сохранений подряд не затирали друг друга.
+  const saveContact = async (next) => {
+    const clean = { phone: (next.phone || '').trim(), telegram: (next.telegram || '').trim() };
+    if (supabase) {
+      const { error } = await supabase
+        .from('site_settings')
+        .upsert({ key: 'contact', value: clean, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    } else {
+      store.set('admin_contact', clean);
+    }
+    setContact(clean);
+  };
+
   const persistDemo = (table, change) => setData((d) => {
     const rows = change(d[table]);
     store.set('db2', { ...store.get('db2', {}), [table]: rows });
@@ -152,14 +233,18 @@ export function StoreProvider({ children }) {
       const { error } = await supabase.from(table).upsert(row);
       if (error) throw error;
       await load(table);
-    } else persistDemo(table, (rows) => (rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]));
+    } else {
+      persistDemo(table, (rows) => (rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]));
+    }
   };
   const removeRow = async (table, id) => {
     if (supabase) {
       const { error } = await supabase.from(table).delete().eq('id', id);
       if (error) throw error;
       setData((d) => ({ ...d, [table]: d[table].filter((r) => r.id !== id) }));
-    } else persistDemo(table, (rows) => rows.filter((r) => r.id !== id));
+    } else {
+      persistDemo(table, (rows) => rows.filter((r) => r.id !== id));
+    }
   };
 
   const value = {
@@ -168,6 +253,8 @@ export function StoreProvider({ children }) {
     hotspots: data.panorama_hotspots,
     videos: [...data.hero_videos].sort((a, b) => a.sort - b.sort),
     promos: data.promo_codes,
+    contact, saveContact,
+    dbStatus, dbError, refreshCatalog,
     favorites, toggleFavorite, removeFavorites,
     cart, cartLines, cartCount: cartLines.reduce((s, l) => s + l.qty, 0), addToCart, setQty, removeLine,
     findPromo, placeOrder, saveRow, removeRow, alloys: ALLOYS,
