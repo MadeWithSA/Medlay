@@ -19,7 +19,7 @@ export default function PromosAdmin() {
     <>
       <h3>Промокоды</h3>
       <form className="row" onSubmit={add}>
-        <input name="code" required placeholder="КОД" pattern="[A-Za-z0-9-]{3,20}" />
+        <input name="code" required placeholder="КОД" pattern="(?:[A-Za-z0-9]|-){3,20}" />
         <input name="percent" type="number" min="1" max="50" required placeholder="%" />
         <button className="btn btn-gold btn-sm">Добавить</button>
       </form>

@@ -54,7 +54,7 @@ function Form({ initial, onDone }) {
         ))}
       </div>
       <div className="grid-3">
-        {field('slug', 'Slug (адрес страницы)', { pattern: '[a-z0-9-]*' })}
+        {field('slug', 'Slug (адрес страницы)', { pattern: '[a-z0-9]+(?:-[a-z0-9]+)*' })}
         {choice('collection', 'Коллекция', collections.map((c) => [c.slug, c.name]))}
         {field('line', 'Линия')}
         {choice('type', 'Тип', TYPES.map((v) => [v, v]))}
