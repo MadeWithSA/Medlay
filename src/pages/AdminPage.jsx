@@ -129,10 +129,11 @@ function Gate({ children }) {
 
   return children({
     logout: async () => {
-      await adminLogout();
       setOk(false);
       setLogin('');
       setPassword('');
+      setError('');
+      await adminLogout();
     },
   });
 }

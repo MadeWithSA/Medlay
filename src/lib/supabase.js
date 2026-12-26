@@ -86,10 +86,12 @@ export async function adminVerify() {
 
 export async function adminLogout() {
   const token = getAdminToken();
-  if (supabase && token) {
-    await supabase.rpc('admin_logout', { p_token: token }).catch(() => {});
-  }
   setAdminToken('');
+  if (supabase && token) {
+    try {
+      await supabase.rpc('admin_logout', { p_token: token });
+    } catch { /* ignore network errors during logout */ }
+  }
 }
 
 export const PLACEHOLDER = '/assets/placeholder.svg';
