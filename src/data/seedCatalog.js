@@ -123,15 +123,9 @@ export const HOTSPOTS = Object.entries(SPOTS).flatMap(([panorama, list]) =>
 );
 
 export const HERO_VIDEOS = [
-  { id: 'v1', sort: 1, active: true, src: '/assets/videos/hero-01-mafia-noir.mp4', poster: `${BG}/panoramas/mafia-noir-world.jpg`, world: 'mafia-noir', link: '/catalog/mafia-noir',
-    title_ru: 'Ночь принадлежит смелым', title_uz: 'Tun jasurlarniki', title_en: 'The night belongs to the bold',
-    subtitle_ru: 'Красное платье, чёрные бриллианты и рубины', subtitle_uz: 'Qizil libos, qora olmos va yoqut', subtitle_en: 'A red dress, black diamonds and rubies' },
-  { id: 'v2', sort: 2, active: true, src: '/assets/videos/hero-02-royal-baroque.mp4', poster: `${BG}/panoramas/royal-baroque-world.jpg`, world: 'royal-baroque', link: '/catalog/royal-baroque',
-    title_ru: 'Наследие императриц', title_uz: 'Malikalar merosi', title_en: 'The heritage of empresses',
-    subtitle_ru: 'Корона, изумрудное колье и золотой свет', subtitle_uz: 'Toj, zumrad marjon va oltin nur', subtitle_en: 'A crown, an emerald necklace and golden light' },
-  { id: 'v3', sort: 3, active: true, src: '/assets/videos/hero-03-midnight-glacier.mp4', poster: `${BG}/panoramas/midnight-glacier-world.jpg`, world: 'midnight-glacier', link: '/catalog/midnight-glacier',
-    title_ru: 'Платина и холодный свет', title_uz: 'Platina va sovuq nur', title_en: 'Platinum and cold light',
-    subtitle_ru: 'Ледяной дворец, сапфиры и чистейшие бриллианты', subtitle_uz: 'Muz saroyi, sapfir va sof olmoslar', subtitle_en: 'An ice palace, sapphires and pure diamonds' },
+  { id: 'v1', sort: 1, active: true, src: '/assets/videos/hero-main.mp4', poster: `${BG}/panoramas/botanical-world.jpg`, world: 'botanical', link: '/catalog',
+    title_ru: 'Рождены землёй, усовершенствованы искусством', title_uz: 'Zamindan tug‘ilgan, san’at bilan sayqallangan', title_en: 'Born of earth, perfected by art',
+    subtitle_ru: 'Высокое ювелирное искусство и лабораторные бриллианты', subtitle_uz: 'Yuksak zargarlik san’ati va laboratoriya olmoslari', subtitle_en: 'High jewelry & lab-grown diamonds' },
 ];
 
 export const PROMOS = [{ id: 'MEDLAY10', code: 'MEDLAY10', percent: 10, active: true }];

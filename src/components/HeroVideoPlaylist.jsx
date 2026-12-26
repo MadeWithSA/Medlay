@@ -172,6 +172,7 @@ export default function HeroVideoPlaylist() {
               poster={v.poster}
               playsInline
               muted
+              loop={list.length === 1}
               autoPlay={k === front}
               preload="auto"
               onLoadedMetadata={(e) => forceMute(e.currentTarget)}
@@ -202,19 +203,21 @@ export default function HeroVideoPlaylist() {
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="hero-controls">
-        <div className="segments">
-          {list.map((v, i) => (
-            <button type="button" key={v.id} onClick={() => goTo(i)} aria-label={L(v, 'title')} aria-current={i === safeIdx}>
-              <i style={{ transform: `scaleX(${i < safeIdx ? 1 : i === safeIdx ? progress : 0})` }} />
-              <span className="num">{String(i + 1).padStart(2, '0')}</span>
-            </button>
-          ))}
+      {list.length > 1 && (
+        <div className="hero-controls">
+          <div className="segments">
+            {list.map((v, i) => (
+              <button type="button" key={v.id} onClick={() => goTo(i)} aria-label={L(v, 'title')} aria-current={i === safeIdx}>
+                <i style={{ transform: `scaleX(${i < safeIdx ? 1 : i === safeIdx ? progress : 0})` }} />
+                <span className="num">{String(i + 1).padStart(2, '0')}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t('prev')} onClick={() => goTo(safeIdx - 1)}><ChevronLeft size={18} /></button>
+          <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t(playing ? 'pause' : 'play')} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+          <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t('next')} onClick={() => goTo(safeIdx + 1)}><ChevronRight size={18} /></button>
         </div>
-        <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t('prev')} onClick={() => goTo(safeIdx - 1)}><ChevronLeft size={18} /></button>
-        <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t(playing ? 'pause' : 'play')} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
-        <button type="button" className="icon-btn hero-ctrl-btn" aria-label={t('next')} onClick={() => goTo(safeIdx + 1)}><ChevronRight size={18} /></button>
-      </div>
+      )}
     </section>
   );
 }

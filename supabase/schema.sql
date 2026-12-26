@@ -562,9 +562,7 @@ insert into public.panorama_hotspots (id, panorama, product_id, x, y, size) valu
 on conflict do nothing;
 
 insert into public.hero_videos (id, sort, active, src, poster, world, link, title_ru, title_uz, title_en, subtitle_ru, subtitle_uz, subtitle_en) values
-  ('v1', 1, true, '/assets/videos/hero-01-mafia-noir.mp4', '/assets/backgrounds/panoramas/mafia-noir-world.jpg', 'mafia-noir', '/catalog/mafia-noir', 'Ночь принадлежит смелым', 'Tun jasurlarniki', 'The night belongs to the bold', 'Красное платье, чёрные бриллианты и рубины', 'Qizil libos, qora olmos va yoqut', 'A red dress, black diamonds and rubies'),
-  ('v2', 2, true, '/assets/videos/hero-02-royal-baroque.mp4', '/assets/backgrounds/panoramas/royal-baroque-world.jpg', 'royal-baroque', '/catalog/royal-baroque', 'Наследие императриц', 'Malikalar merosi', 'The heritage of empresses', 'Корона, изумрудное колье и золотой свет', 'Toj, zumrad marjon va oltin nur', 'A crown, an emerald necklace and golden light'),
-  ('v3', 3, true, '/assets/videos/hero-03-midnight-glacier.mp4', '/assets/backgrounds/panoramas/midnight-glacier-world.jpg', 'midnight-glacier', '/catalog/midnight-glacier', 'Платина и холодный свет', 'Platina va sovuq nur', 'Platinum and cold light', 'Ледяной дворец, сапфиры и чистейшие бриллианты', 'Muz saroyi, sapfir va sof olmoslar', 'An ice palace, sapphires and pure diamonds')
+  ('v1', 1, true, '/assets/videos/hero-main.mp4', '/assets/backgrounds/panoramas/botanical-world.jpg', 'botanical', '/catalog', 'Рождены землёй, усовершенствованы искусством', 'Zamindan tug‘ilgan, san’at bilan sayqallangan', 'Born of earth, perfected by art', 'Высокое ювелирное искусство и лабораторные бриллианты', 'Yuksak zargarlik san’ati va laboratoriya olmoslari', 'High jewelry & lab-grown diamonds')
 on conflict do nothing;
 
 insert into public.metal_rates (code, value) values
@@ -579,8 +577,4 @@ on conflict do nothing;
 
 insert into public.promo_codes (id, code, percent, active) values
   ('MEDLAY10', 'MEDLAY10', 10, true)
-on conflict do nothing;
-
-insert into public.site_settings (key, value) values
-  ('contact', '{"phone":"","telegram":""}'::jsonb)
 on conflict do nothing;
